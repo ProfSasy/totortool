@@ -1,5 +1,15 @@
 [
  {
+  "rel": 5,
+  "date": "2026-12-14",
+  "title": "Controller virtuale",
+  "items": [
+   "Nella Panoramica c’è un controller disegnato che si muove con il tuo: tasti, stick, grilletti, touchpad, luce, vibrazione e inclinazione.",
+   "Disegni per DualShock 4, DualSense, DualSense Edge, Xbox, Xbox Elite, Switch Pro, Joy-Con sinistro e destro e controller generici: il modello giusto si sceglie da solo.",
+   "Senza controller collegato puoi provarlo: clicca i tasti e trascina gli stick."
+  ]
+ },
+ {
   "rel": 4,
   "date": "2026-12-14",
   "title": "Log diagnostico e novità",

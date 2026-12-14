@@ -348,9 +348,75 @@ async def sc_update(b):
     return pg
 
 
+async def sc_pad(b):
+    """Controller virtuale: tutti i disegni, anteprima interattiva, movimento reale, inclinazione, vibrazione."""
+    pg = await page_for(b, 'ds4')
+    ev = pg.evaluate
+    await pg.wait_for_timeout(400)
+    for k in ['ds4', 'ds5', 'edge', 'xbox', 'elite', 'pro', 'jl', 'jr', 'gen']:
+        await pg.select_option('#padModel', k)
+        await pg.wait_for_timeout(80)
+        n = await ev("document.querySelectorAll('#padView .pk').length")
+        check(n >= (10 if k in ('jl', 'jr') else 12), f'disegno {k}: {n} parti interattive')
+    await pg.select_option('#padModel', 'ds4')
+    await pg.wait_for_timeout(100)
+    # anteprima: premo un tasto e trascino uno stick
+    box = await pg.locator('#padView [data-k=south] .bf').bounding_box()
+    await pg.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+    await pg.mouse.down(); await pg.wait_for_timeout(120)
+    check(await ev("document.querySelector('#padView [data-k=south]').classList.contains('on')"), 'anteprima: il tasto cliccato si illumina')
+    check('Premuti ora' in await text(pg, '#padRead'), 'anteprima: elenco dei tasti premuti')
+    await pg.mouse.up(); await pg.wait_for_timeout(120)
+    check(not await ev("document.querySelector('#padView [data-k=south]').classList.contains('on')"), 'anteprima: al rilascio si spegne')
+    sb = await pg.locator('#padView [data-k=L] .sb').bounding_box()
+    cx, cy = sb['x'] + sb['width'] / 2, sb['y'] + sb['height'] / 2
+    await pg.mouse.move(cx, cy); await pg.mouse.down(); await pg.mouse.move(cx + 80, cy, steps=5); await pg.wait_for_timeout(120)
+    tx = await ev("+document.querySelector('#padView [data-k=L] .cap').getAttribute('transform').match(/translate\\(([-\\d.]+)/)[1]")
+    check(tx > 10, f'anteprima: stick trascinato a destra ({tx:.1f})')
+    await pg.mouse.up(); await pg.wait_for_timeout(600)
+    tx = await ev("+document.querySelector('#padView [data-k=L] .cap').getAttribute('transform').match(/translate\\(([-\\d.]+)/)[1]")
+    check(abs(tx) < 0.5, 'anteprima: lo stick torna al centro da solo')
+    # controller vero (simulato)
+    await connect(pg, 'ds4')
+    opt = await ev("document.querySelector('#padModel').options[0].textContent")
+    check('DualShock 4' in opt, 'modello scelto da solo: ' + opt)
+    await ev("__sim.btn.cross=true; __sim.l2=255; __sim.L={x:1,y:0}; __sim.touch=[960,470]")
+    await pg.wait_for_timeout(300)
+    check(await ev("document.querySelector('#padView [data-k=south]').classList.contains('on')"), 'Croce premuta sul controller → accesa nel disegno')
+    hl2 = await ev("+document.querySelector('#padView [data-k=l2] .tf').getAttribute('height')")
+    check(hl2 > 40, f'L2 a fondo → grilletto pieno ({hl2})')
+    tx = await ev("+document.querySelector('#padView [data-k=L] .cap').getAttribute('transform').match(/translate\\(([-\\d.]+)/)[1]")
+    check(tx > 12, f'stick sinistro a destra → si sposta nel disegno ({tx:.1f})')
+    check(await ev("document.querySelectorAll('#padView .fingers circle').length") == 1, 'dito sul touchpad disegnato')
+    await ev("__sim.btn.cross=false; __sim.l2=0; __sim.L={x:0,y:0}; __sim.touch=null")
+    await pg.wait_for_timeout(200)
+    await ev("__sim.acc=[0.5,0,0.866]")
+    await pg.wait_for_timeout(900)
+    tr = await ev("document.getElementById('padTiltWrap').style.transform")
+    ry = float(tr.split('rotateY(')[1].split('deg')[0])
+    check(20 < abs(ry) < 40, f'inclinazione seguita dal disegno ({ry:.0f}°)')
+    await ev("App.drv.rumble(200, 80)"); await pg.wait_for_timeout(150)
+    check(await ev("document.querySelector('#padView svg').classList.contains('shake')"), 'vibrazione: il disegno trema')
+    await ev("App.drv.rumble(0, 0)"); await pg.wait_for_timeout(150)
+    check(not await ev("document.querySelector('#padView svg').classList.contains('shake')"), 'vibrazione ferma: il disegno si ferma')
+    await ev("App.drv.light(255, 0, 0)"); await pg.wait_for_timeout(150)
+    check('255' in await ev("getComputedStyle(document.querySelector('#padView [data-k=light]')).getPropertyValue('--lc')"), 'barra luminosa del colore impostato')
+    await pg.locator('#padCard').screenshot(path=os.path.join(OUT, 'pad-ds4.png'))
+    # Xbox e Switch
+    for mode, want, key in [('xbox', 'Xbox (One / Series)', 'b0'), ('switch', 'Switch Pro Controller', 'b')]:
+        p2 = await page_for(b, mode); await connect(p2, mode)
+        o = await p2.evaluate("document.querySelector('#padModel').options[0].textContent")
+        check(want in o, f'{mode}: disegno {want}')
+        await p2.evaluate(f"__sim.btn['{key}']=true"); await p2.wait_for_timeout(300)
+        check(await p2.evaluate("document.querySelector('#padView [data-k=south]').classList.contains('on')"), f'{mode}: tasto in basso acceso')
+        await p2.close()
+    return pg
+
+
 SCENARI = {
     'ds4': sc_ds4_tests, 'ds4calib': sc_ds4_calib, 'ds4target': sc_ds4_target, 'ds5': sc_ds5, 'edge': sc_edge,
     'switch': sc_switch, 'xbox': sc_xbox, 'wizard': sc_wizard, 'diag': sc_diag, 'update': sc_update,
+    'pad': sc_pad,
 }
 
 

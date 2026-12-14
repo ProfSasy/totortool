@@ -27,7 +27,7 @@ const App = {
     $('#touchReset').onclick = () => this.resetTouch();
     $('#cabStart').onclick = () => Tests.cable();
     $('#btnWizard').onclick = () => Wizard.start();
-    Tests.initRumble(); Tests.initAudio(); Report.init();
+    Tests.initRumble(); Tests.initAudio(); Report.init(); Pad.init();
     this.refreshGamepads();
     requestAnimationFrame(() => this.loop());
     if (!navigator.hid) $('#btnHid').title = 'WebHID non disponibile in questo browser: vedi Aiuto';
@@ -90,7 +90,7 @@ const App = {
     $$('#nav button').forEach(b => { if (b.dataset.p in vis) b.classList.toggle('hide', !vis[b.dataset.p]); });
     $('#cardR').style.display = c.stick2 ? '' : 'none';
     $('#hR').closest('.card').style.display = c.stick2 ? '' : 'none';
-    Tests.onAttach(drv);
+    Tests.onAttach(drv); Pad.onAttach(drv);
     try { await Calib.checkOnConnect(drv); } catch (e) { console.warn('ultima calibrazione', e); }
     this.renderDevice();
     if (this.panel === 'calib') Calib.render();
@@ -104,7 +104,7 @@ const App = {
     this.cur = null;
     $('#connChip').classList.remove('on'); $('#connTxt').textContent = 'Nessun controller'; $('#btnDisc').disabled = true;
     $('#homeEmpty').style.display = ''; $('#homeLive').style.display = 'none';
-    this.renderDevice(); if (this.panel === 'calib') Calib.render();
+    this.renderDevice(); if (this.panel === 'calib') Calib.render(); Pad.onDetach();
     if (msg) toast(msg, 'info');
   },
   lost() {

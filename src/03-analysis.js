@@ -11,6 +11,7 @@ class StickTracker {
   reset() {
     this.circ = new Float32Array(this.N); this.trail = []; this.anoms = []; this.rawX = new Set(); this.rawY = new Set();
     this.hist = []; this.smoothOn = false; this.rot = 0; this.lastAng = null; this.rotCW = 0; this.rotCCW = 0;
+    this.rw = { x: [], y: [] }; this.moving = 0; this.reversals = 0; this.q = 4;
   }
   clearCirc() { this.circ.fill(0); this.rot = 0; this.rotCW = 0; this.rotCCW = 0; this.lastAng = null; }
   add(p, t) {
@@ -27,6 +28,10 @@ class StickTracker {
     } else this.lastAng = null;
     this.trail.push([p.x, p.y]); if (this.trail.length > 70) this.trail.shift();
     this.rawX.add(p.rx); this.rawY.add(p.ry);
+    if (Number.isInteger(p.rx)) for (const [k, v] of [['x', p.rx], ['y', p.ry]]) { // finestre di 12 campioni durante un movimento lento in una direzione
+      const w = this.rw[k]; w.push(v); if (w.length > 12) w.shift();
+      if (w.length === 12) { const tr = w[11] - w[0]; if (Math.abs(tr) >= this.q && Math.abs(tr) <= this.q * 6) { this.moving++; for (let i = 1; i < 12; i++) { const d = w[i] - w[i - 1]; if (d && Math.sign(d) !== Math.sign(tr)) this.reversals++; } } }
+    }
     this.hist.push([t, p.x, p.y]); if (this.hist.length > 5) this.hist.shift();
     if (this.smoothOn && this.hist.length >= 5) this._smooth();
   }
@@ -78,9 +83,9 @@ function restAnalyze(samples, lsb) {
 
 /* Rilevatore "spingi in una direzione e rilascia" (usato da test ritorno al centro e calibrazione) */
 class PushRelease {
-  constructor(sticks, onStep) { this.sticks = sticks; this.onStep = onStep; this.reset(); }
+  constructor(sticks, onStep, dirs) { this.sticks = sticks; this.onStep = onStep; this.dirs = dirs || [0, 1, 2, 3, 4, 5, 6, 7]; this.reset(); }
   reset() { this.dir = 0; this.st = {}; for (const s of this.sticks) this.st[s] = { phase: 'push', buf: [] }; this.results = {}; for (const s of this.sticks) this.results[s] = []; this.done = false; }
-  target() { return DIRS8[this.dir]; }
+  target() { return DIRS8[this.dirs[this.dir]]; }
   feed(f) {
     if (this.done) return;
     const [deg] = this.target();
@@ -105,7 +110,7 @@ class PushRelease {
     if (allDone) {
       this.dir++;
       for (const s of this.sticks) this.st[s] = { phase: 'push', buf: [] };
-      const fin = this.dir >= DIRS8.length; if (fin) this.done = true;
+      const fin = this.dir >= this.dirs.length; if (fin) this.done = true;
       this.onStep && this.onStep(this.dir, fin);
     }
   }
@@ -241,4 +246,48 @@ function circFromPoints(pts, N = 90) {
   const c = new Float32Array(N);
   for (const [x, y] of pts) { const r = Math.hypot(x, y); if (r <= 0.25) continue; const i = ((Math.round(Math.atan2(y, x) / (2 * Math.PI) * N)) % N + N) % N; if (r > c[i]) c[i] = r; }
   return c;
+}
+
+/* ---------- snapback: dinamica del ritorno al centro dopo il rilascio dal bordo ---------- */
+function snapbackAnalyze(buf) { // buf: [t ms dal rilascio, proiezione sulla direzione spinta]
+  if (buf.length < 8) return null;
+  const tail = buf.filter(b => b[0] > buf[buf.length - 1][0] - 80), fin = mean(tail.map(b => b[1]));
+  let tReturn = null, over = 0, osc = 0, sign = 1, settle = 0;
+  for (const [t, p] of buf) {
+    if (tReturn == null && p < 0.15) tReturn = t;
+    if (-p > over) over = -p;
+    if (Math.abs(p) > 0.04) { const sg = Math.sign(p); if (sg !== sign) { osc++; sign = sg; } }
+    if (Math.abs(p - fin) > 0.04) settle = t;
+  }
+  return { tReturn, over, osc, settle };
+}
+function snapbackVerdict(list) {
+  const ok = list.filter(Boolean); if (!ok.length) return null;
+  const ret = ok.map(r => r.tReturn == null ? 999 : r.tReturn), maxRet = Math.max(...ret), meanRet = mean(ret);
+  const maxOver = Math.max(...ok.map(r => r.over)), maxOsc = Math.max(...ok.map(r => r.osc)), maxSettle = Math.max(...ok.map(r => r.settle));
+  let v = 'ok'; const why = [];
+  if (maxRet > 90) { v = 'fail'; why.push('ritorno lento (' + maxRet.toFixed(0) + ' ms)'); } else if (maxRet > 50) { v = 'warn'; why.push('ritorno un po’ lento'); }
+  if (maxOver > 0.25) { v = 'fail'; why.push('rimbalzo forte oltre il centro (' + pct(maxOver, 0) + ')'); } else if (maxOver > 0.12) { v = v === 'ok' ? 'warn' : v; why.push('rimbalzo oltre il centro (' + pct(maxOver, 0) + ')'); }
+  if (maxOsc >= 2 && v === 'ok') { v = 'warn'; why.push('oscilla prima di fermarsi'); }
+  return { v, why, meanRet, maxRet, maxOver, maxOsc, maxSettle };
+}
+
+/* ---------- tipo di sensore (stima): potenziometro o magnetico (Hall/TMR) ---------- */
+function sensorGuess(tr, rest, lsb) {
+  if (!rest || tr.moving < 200) return { kind: null, why: 'servono il test a riposo e qualche movimento lento' };
+  const sdL = rest.sd / lsb, ratio = tr.reversals / (tr.moving * 11);
+  const d = { sdL, ratio };
+  if (sdL < 0.25 && ratio < 0.01) return Object.assign(d, { kind: 'mag', why: 'lettura ferma a riposo e senza micro-inversioni in movimento' });
+  if (sdL > 0.4 || ratio > 0.04) return Object.assign(d, { kind: 'pot', why: 'rumore e micro-inversioni tipici delle piste resistive' });
+  return Object.assign(d, { kind: null, why: 'segnali non abbastanza chiari' });
+}
+const SENSOR_NAMES = { pot: 'potenziometro (classico)', mag: 'magnetico (Hall/TMR)' };
+
+/* ---------- zona morta come la applicano i giochi ---------- */
+function applyDeadzone(x, y, o) {
+  const span = Math.max(0.02, 1 - o.outer - o.inner);
+  const map = a => { if (a <= o.inner) return 0; const r = Math.min(1, (a - o.inner) / span); return Math.min(1, o.anti + (1 - o.anti) * r); };
+  if (o.shape === 'axial') return [Math.sign(x) * map(Math.abs(x)), Math.sign(y) * map(Math.abs(y))];
+  const r = Math.hypot(x, y); if (r <= o.inner) return [0, 0];
+  const nr = map(r); return [x / r * nr, y / r * nr];
 }

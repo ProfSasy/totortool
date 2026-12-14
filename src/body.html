@@ -40,6 +40,20 @@
 <section class="panel act" id="p-home">
   <h2>Panoramica</h2>
   <p class="sub">Tutti i segnali del controller in tempo reale. Il collaudo guidato ti porta in ogni test, uno dopo l’altro, e alla fine prepara il report.</p>
+  <div class="card padcard" id="padCard">
+    <div class="hd"><h4>Controller virtuale</h4>
+      <div class="r row">
+        <label class="row dim" style="gap:6px">Modello <select id="padModel" title="Di solito il modello giusto viene scelto da solo"></select></label>
+        <label class="row dim" style="gap:6px" title="Il disegno si inclina come il controller (serve il giroscopio)"><input type="checkbox" id="padTilt" checked> Inclinazione</label>
+        <button class="btn sm" id="padZero" title="Tieni il controller dritto e premi">Azzera</button>
+      </div>
+    </div>
+    <div class="padstage"><div id="padTiltWrap"><div id="padView"></div></div></div>
+    <div id="padRead" class="row padread"></div>
+    <p class="dim padhint" id="padHint"></p>
+    <div class="padtip" id="padTip" hidden></div>
+  </div>
+  <div class="sp"></div>
   <div id="homeEmpty" class="hero">
     <div class="lcdbox xl"><div class="lcdcap"><span>ingresso</span><span class="blink">●</span></div><span class="lcdn"><span class="g">88.88</span><span class="v">--.--</span></span><div class="lcdcap"><span>nessun segnale</span><span>Hz</span></div></div>
     <div>

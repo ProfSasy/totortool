@@ -48,7 +48,7 @@
       if (b.up) d[4] = (d[4] & 0xF0) | 0; if (b.right) d[4] = (d[4] & 0xF0) | 2; if (b.down) d[4] = (d[4] & 0xF0) | 4; if (b.left) d[4] = (d[4] & 0xF0) | 6;
       d[5] = (b.l1 ? 1 : 0) | (sim.l2 > 100 ? 4 : 0) | (b.r1 ? 2 : 0) | (sim.r2 > 100 ? 8 : 0) | (b.share ? 0x10 : 0) | (b.options ? 0x20 : 0) | (b.l3 ? 0x40 : 0) | (b.r3 ? 0x80 : 0);
       d[6] = (b.ps ? 1 : 0) | (b.tpad ? 2 : 0); d[7] = sim.l2; d[8] = sim.r2;
-      const g = [Math.round(gauss() * 8), Math.round(gauss() * 8), Math.round(gauss() * 8)], a = [Math.round(gauss() * 30), Math.round(gauss() * 30), 8192 + Math.round(gauss() * 30)];
+      const g = [Math.round(gauss() * 8), Math.round(gauss() * 8), Math.round(gauss() * 8)], a = sim.acc ? sim.acc.map(v => Math.round(v * 8192)) : [Math.round(gauss() * 30), Math.round(gauss() * 30), 8192 + Math.round(gauss() * 30)];
       const w16 = (i, v) => { v &= 0xFFFF; d[i] = v & 0xff; d[i + 1] = v >> 8; };
       [12, 14, 16].forEach((o, k) => w16(o, g[k])); [18, 20, 22].forEach((o, k) => w16(o, a[k]));
       d[29] = 0x1B; d[34] = sim.touch ? 0x01 : 0x80; if (sim.touch) { const x = sim.touch[0], y = sim.touch[1]; d[35] = x & 0xff; d[36] = ((x >> 8) & 0xf) | ((y & 0xf) << 4); d[37] = y >> 4; } d[38] = 0x80;
