@@ -218,3 +218,27 @@ const Results = {
     return l.some(r => r.v === 'fail') ? 'fail' : l.some(r => r.v === 'warn') ? 'warn' : l.every(r => r.v === 'info') ? 'info' : 'ok';
   }
 };
+
+/* ---------- circolarità obiettivo ----------
+   Le uscite dei controller sono limitate a ±1 per asse: se il bordo dello stick "sfora" il 100%,
+   i punti cardinali restano a 1 e le diagonali salgono oltre 1 (forma più quadrata, come i Sony di fabbrica).
+   Da un profilo misurato (raggio massimo per settore) si prevede l'errore medio per ogni fattore di scala. */
+function rmsFromSectors(circ) { const v = [...circ].filter(r => r > 0.5); return v.length < 8 ? null : Math.sqrt(mean(v.map(r => (r - 1) ** 2))); }
+function predictSectors(circ, rho) {
+  const N = circ.length, out = new Float32Array(N);
+  for (let i = 0; i < N; i++) { const r = circ[i]; if (r <= 0.5) continue; const a = i / N * 2 * Math.PI; out[i] = Math.hypot(clamp(r * Math.cos(a) / rho, -1, 1), clamp(r * Math.sin(a) / rho, -1, 1)); }
+  return out;
+}
+function rhoForTarget(circ, target) {
+  const cand = [];
+  for (let rho = 1.12; rho >= 0.6; rho -= 0.0025) { const e = rmsFromSectors(predictSectors(circ, rho)); if (e != null) cand.push([rho, e]); }
+  if (!cand.length) return null;
+  let mi = 0; cand.forEach((c, i) => { if (c[1] < cand[mi][1]) mi = i; });
+  let best = cand[mi]; for (const c of cand.slice(mi)) if (Math.abs(c[1] - target) < Math.abs(best[1] - target)) best = c;
+  return { rho: best[0], pred: best[1], min: cand[mi][1] };
+}
+function circFromPoints(pts, N = 90) {
+  const c = new Float32Array(N);
+  for (const [x, y] of pts) { const r = Math.hypot(x, y); if (r <= 0.25) continue; const i = ((Math.round(Math.atan2(y, x) / (2 * Math.PI) * N)) % N + N) % N; if (r > c[i]) c[i] = r; }
+  return c;
+}

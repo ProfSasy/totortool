@@ -1,7 +1,7 @@
 /* TotorTool – service worker: funzionamento offline e aggiornamenti.
    La riga VERSION cambia a ogni build: il browser vede un nuovo service worker,
    lo installa in attesa e la pagina mostra il banner "Nuova versione disponibile". */
-const VERSION = '2026.12.14-207b21c';
+const VERSION = '2026.12.14-7a36c2a';
 const CACHE = 'totortool-' + VERSION;
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS))); });

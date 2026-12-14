@@ -75,8 +75,8 @@ const Calib = {
     if (d.edge) { body.innerHTML = '<div class="note w">Il DualSense Edge usa profili interni diversi: la calibrazione non è supportata da TotorTool. Tutti i test funzionano.</div>'; return; }
     if (d.conn !== 'USB') { body.innerHTML = '<div class="note w">Collega il controller con il <b>cavo USB</b> e premi di nuovo Connetti: la calibrazione via Bluetooth non è possibile.</div>'; return; }
     if (d.genuine === false) { body.innerHTML = '<div class="note d">Il controller non risulta originale Sony: la calibrazione è disattivata per non rischiare di danneggiarlo.</div>'; return; }
-    const hist = (store.get('hist', []) || []).filter(x => x.dev === (d.mac || d.name)).slice(-8).reverse();
     body.innerHTML = `
+    ${this.lastCard(d)}<div class="sp"></div>
     ${this.precheck()}<div class="sp"></div>
     <div class="grid g2" style="align-items:start">
       <div class="card hl"><div class="hd"><h4>Stato memoria</h4><span id="calDirty"></span></div>
@@ -92,23 +92,98 @@ const Calib = {
     <div class="grid g3">
       <div class="card"><h4>1 · Centro</h4><p class="muted">Ricentra gli analogici. Rilasci gli stick in 4 direzioni e il campione viene preso <b>solo quando lo stick è fermo</b> (niente click sbagliati). Alla fine misura subito il risultato.</p><button class="btn pri" data-calbtn id="calCenter">Avvia centro</button></div>
       <div class="card"><h4>2 · Range (bordo)</h4><p class="muted">Insegna al controller fin dove arriva lo stick. TotorTool controlla che tu abbia coperto <b>tutto il bordo</b> in entrambi i versi prima di scrivere, poi misura la circolarità.</p><button class="btn pri" data-calbtn id="calRange">Avvia range</button></div>
-      ${d.caps.finetune ? `<div class="card"><h4>3 · Fine-tuning automatico</h4><p class="muted">Solo DualSense: regola i 12 parametri interni con ricerca automatica, centro con precisione sotto il singolo step e bordo uguale in tutte e 4 le direzioni.</p><button class="btn pri" data-calbtn id="calFtOpen">Apri fine-tuning</button></div>` : ''}
-      ${d.caps.trigCalib ? `<div class="card"><h4>3 · Grilletti L2/R2 <span class="tag">beta</span></h4><p class="muted">Ricalibra la corsa dei grilletti del DualShock 4 (riposo, metà, fondo). Utile dopo la sostituzione dei potenziometri dei grilletti. Resta temporanea finché non salvi.</p><button class="btn" data-calbtn id="calTrig">Avvia grilletti</button></div>` : ''}
+      ${this.targetCard(d)}
+      ${this.resetCard(d)}
+      ${d.caps.finetune ? `<div class="card"><h4>Fine-tuning manuale e automatico</h4><p class="muted">Solo DualSense: regola i 12 parametri interni con ricerca automatica, centro con precisione sotto il singolo step e bordo uguale in tutte e 4 le direzioni.</p><button class="btn pri" data-calbtn id="calFtOpen">Apri fine-tuning</button></div>` : ''}
+      ${d.caps.trigCalib ? `<div class="card"><h4>Grilletti L2/R2 <span class="tag">beta</span></h4><p class="muted">Ricalibra la corsa dei grilletti del DualShock 4 (riposo, metà, fondo). Utile dopo la sostituzione dei potenziometri dei grilletti. Resta temporanea finché non salvi.</p><button class="btn" data-calbtn id="calTrig">Avvia grilletti</button></div>` : ''}
     </div>
-    <div class="sp"></div><div id="ftBox"></div>
-    <div class="sp"></div>
-    <div class="card"><h4>Storico calibrazioni di questo controller</h4>${hist.length ? `<table><thead><tr><th>Data</th><th>Operazione</th><th>Risultato</th></tr></thead><tbody>${hist.map(x => `<tr><td class="mono">${esc(new Date(x.t).toLocaleString('it-IT'))}</td><td>${esc(x.op)}</td><td>${esc(x.res)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nessuna calibrazione registrata.</p>'}</div>`;
+    <div class="sp"></div><div id="ftBox"></div>`;
     $('#calSave').onclick = () => this.save();
     $('#calUndo').onclick = () => this.undo();
     $('#calCenter').onclick = () => this.runSafe(() => this.sonyCenter());
     $('#calRange').onclick = () => this.runSafe(() => this.sonyRange());
     if ($('#calFtOpen')) $('#calFtOpen').onclick = () => this.runSafe(() => this.ftOpen());
     if ($('#calTrig')) $('#calTrig').onclick = () => this.runSafe(() => this.ds4Trig());
+    const tgt = () => +$('#calTarget').value;
+    if ($('#tgtGuided')) $('#tgtGuided').onclick = () => this.runSafe(() => this.sonyRangeTarget(tgt()));
+    if ($('#tgtAuto')) $('#tgtAuto').onclick = () => this.runSafe(() => this.ftTargetAuto(tgt()));
+    if ($('#calReset')) $('#calReset').onclick = () => this.runSafe(() => this.sonyReset());
     $('#calCancel').onclick = () => { this.cancelWaits(); };
+    this.bindHist();
     this.updDirty();
   },
   updDirty() { const e = $('#calDirty'); if (e) e.innerHTML = this.dirty ? verdictEl('warn', 'modifiche NON salvate') : verdictEl('ok', 'nessuna modifica in sospeso'); const n = $('#calNv'); if (n && App.drv && App.drv.nv) n.textContent = App.drv.nv.txt; },
-  hist(op, res) { const d = App.drv; const h0 = store.get('hist', []) || []; h0.push({ t: Date.now(), dev: d.mac || d.name, model: d.model, op, res }); store.set('hist', h0.slice(-200)); },
+  /* ---------- registro calibrazioni (il controller non memorizza date: le registra TotorTool) ---------- */
+  devKey(d) { return d && (d.mac || d.serial) || null; },
+  hist(op, res, extra = {}) { const d = App.drv; const h0 = store.get('hist', []) || []; h0.push(Object.assign({ t: Date.now(), dev: this.devKey(d) || d.name, model: d.model, name: d.name, op, res }, extra)); store.set('hist', h0.slice(-400)); },
+  histFor(d) { const k = this.devKey(d) || d.name; return (store.get('hist', []) || []).filter(x => x.dev === k); },
+  lastSaved(d) { const l = this.histFor(d).filter(x => x.kind === 'save'); return l[l.length - 1] || null; },
+  pendingOps(d) { // operazioni fatte dopo l'ultimo salvataggio o annullamento
+    const l = this.histFor(d); let i = l.length - 1; const ops = [];
+    for (; i >= 0; i--) { const x = l[i]; if (x.kind === 'save' || /^Annullato/.test(x.op)) break; ops.unshift(x.op); }
+    return ops;
+  },
+  async fingerprint(d) { // impronta dei valori di calibrazione leggibili dal controller
+    try {
+      if (d.caps.finetune && d.conn === 'USB') { const v = await d.readFinetune(); return v ? 'ft:' + v.join(',') : null; }
+      if (d.caps.swCalib && d.userRaw) return 'sw:' + d.userRaw.map(b => hx(b)).join('');
+    } catch (e) { }
+    return null;
+  },
+  fmtDate(t, short) { const d = new Date(t); return short ? d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: '2-digit' }) + ' ' + d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }); },
+  async checkOnConnect(d) {
+    if (!d.hid || !(d.caps.sonyCalib || d.caps.finetune || d.caps.swCalib || d.caps.trigCalib)) { d.lastCal = null; return; }
+    const rec = this.lastSaved(d), fp = await this.fingerprint(d);
+    let state, txt;
+    if (rec) {
+      if (rec.fp && fp) state = rec.fp === fp ? 'ok' : 'changed'; else state = 'unverified';
+      txt = this.fmtDate(rec.t, true) + (state === 'ok' ? ' · verificata' : state === 'changed' ? ' · poi modificata' : '');
+    } else if (d.caps.swCalib) {
+      const user = d.user && (d.user.L || d.user.R); state = user ? 'unknown' : 'factory';
+      txt = user ? 'utente, data sconosciuta' : 'di fabbrica';
+    } else { state = 'none'; txt = this.devKey(d) ? 'nessuna registrata' : 'non disponibile (serve USB)'; }
+    if (fp && fp.startsWith('ft:') && this.devKey(d) && !store.get('ftorig.' + this.devKey(d))) store.set('ftorig.' + this.devKey(d), { t: Date.now(), vals: fp.slice(3).split(',').map(Number) });
+    d.lastCal = { rec, fp, state };
+    d.info = d.info.filter(r => r[0] !== 'Ultima calibrazione'); d.info.push(['Ultima calibrazione', txt]);
+  },
+  lastCard(d) {
+    const L = d.lastCal || { state: 'none' }, r = L.rec;
+    const st = { ok: verdictEl('ok', 'valori verificati'), changed: verdictEl('warn', 'modificata dopo questa data'), unverified: verdictEl('info', 'non verificabile su questo modello'), unknown: verdictEl('info', 'data sconosciuta'), factory: verdictEl('ok', 'calibrazione di fabbrica'), none: verdictEl('none', 'nessuna registrata') }[L.state] || '';
+    const expl = {
+      ok: 'I valori di calibrazione letti ora dal controller sono identici a quelli salvati in quella data.',
+      changed: 'I valori nel controller sono diversi da quelli registrati: dopo questa data è stato ricalibrato con un altro programma, un altro PC o la console.',
+      unverified: 'Il DualShock 4 non permette di rileggere i valori di calibrazione: la data è quella dell’ultimo salvataggio fatto con TotorTool.',
+      unknown: 'Nel controller c’è una calibrazione utente, ma non è stata fatta con TotorTool su questo browser, quindi la data non si può sapere.',
+      factory: 'Il controller usa ancora la calibrazione di fabbrica.',
+      none: 'Nessuna calibrazione salvata con TotorTool su questo browser. Il controller non memorizza la data delle calibrazioni: TotorTool la registra da qui in avanti.'
+    }[L.state] || '';
+    const all = this.histFor(d).slice().reverse();
+    return `<div class="card hl"><div class="hd"><h4>Ultima calibrazione</h4>${st}<div class="r"><button class="btn sm" id="histExp">Esporta storico</button><button class="btn sm" id="histImp">Importa storico…</button></div></div>
+      ${r ? `<div class="row" style="align-items:flex-start;gap:20px"><div class="lcdbox big" style="min-width:230px">${lcdVal(new Date(r.t).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' }).replace('/', '.'))}<span class="u">${new Date(r.t).getFullYear()}</span></div>
+        <div style="flex:1;min-width:240px"><b style="font-size:18px">${esc(this.fmtDate(r.t))}</b><div class="muted">${esc(r.op)}${r.ops && r.ops.length ? ': ' + esc(r.ops.join(', ')) : ''}</div>${r.res ? `<div class="dim" style="font-size:14px">${esc(r.res)}</div>` : ''}</div></div><div class="sp"></div>` : ''}
+      <p class="muted" style="margin:0">${expl}</p>
+      ${all.length ? `<details style="margin-top:12px"><summary>Storico completo (${all.length})</summary><table><thead><tr><th>Data</th><th>Operazione</th><th>Dettagli</th></tr></thead><tbody>${all.map(x => `<tr><td class="mono">${esc(this.fmtDate(x.t, true))}</td><td>${x.kind === 'save' ? '<b>' + esc(x.op) + '</b>' : esc(x.op)}</td><td class="dim">${esc(x.res || '')}</td></tr>`).join('')}</tbody></table></details>` : ''}
+    </div>`;
+  },
+  bindHist() {
+    const e = $('#histExp'), i = $('#histImp'); if (!e) return;
+    e.onclick = () => download('totortool-storico-calibrazioni.json', JSON.stringify({ tool: 'TotorTool', exported: new Date().toISOString(), hist: store.get('hist', []) || [] }, null, 1), 'application/json');
+    i.onclick = () => { const f = h('input', { type: 'file', accept: '.json' }); f.onchange = async () => {
+      try {
+        const j = JSON.parse(await f.files[0].text()); const inc = Array.isArray(j) ? j : j.hist; if (!Array.isArray(inc)) throw new Error('file non valido');
+        const cur = store.get('hist', []) || [], seen = new Set(cur.map(x => x.t + '|' + x.dev)); let n = 0;
+        for (const x of inc) if (x && x.t && x.dev && !seen.has(x.t + '|' + x.dev)) { cur.push(x); n++; }
+        cur.sort((a, b) => a.t - b.t); store.set('hist', cur.slice(-400));
+        if (App.drv) { await this.checkOnConnect(App.drv); App.renderDevice(); this.render(); }
+        toast(`Storico importato: ${n} nuove voci.`, 'ok');
+      } catch (err) { toast('Importazione non riuscita: ' + esc(err.message), 'fail'); }
+    }; f.click(); };
+  },
+  async recordSave(op, res) {
+    const d = App.drv; const ops = this.pendingOps(d); const fp = await this.fingerprint(d);
+    this.hist(op, res, { kind: 'save', ops, fp });
+    await this.checkOnConnect(d); App.renderDevice();
+  },
   async runSafe(fn) {
     if (this.busy) return; this.setBusy(true); this.target = null;
     try { await fn(); }
@@ -118,9 +193,9 @@ const Calib = {
   async save() {
     const d = App.drv; if (!d) return;
     this.setBusy(true);
-    try { await d.savePermanent(); this.dirty = false; this.hist('Salvataggio permanente', d.nv.txt); toast('Calibrazione <b>salvata in modo permanente</b>.', 'ok', 6000); if (d.nv && d.nv.locked === false) toast('Attenzione: la memoria risulta ancora sbloccata.', 'warn'); }
+    try { await d.savePermanent(); this.dirty = false; await this.recordSave('Calibrazione salvata', ''); toast('Calibrazione <b>salvata in modo permanente</b>.', 'ok', 6000); if (d.nv && d.nv.locked === false) toast('Attenzione: la memoria risulta ancora sbloccata.', 'warn'); }
     catch (e) { toast('Salvataggio fallito: ' + esc(e.message), 'fail', 8000); }
-    finally { this.setBusy(false); this.updDirty(); const i = d.info.findIndex(r => r[0] === 'Memoria (NVS)'); if (i >= 0 && d.nv) d.info[i][1] = d.nv.txt; App.renderDevice(); }
+    finally { this.setBusy(false); this.updDirty(); const i = d.info.findIndex(r => r[0] === 'Memoria (NVS)'); if (i >= 0 && d.nv) d.info[i][1] = d.nv.txt; App.renderDevice(); this.render(); }
   },
   async undo() {
     const d = App.drv; if (!d) return;
@@ -180,7 +255,7 @@ const Calib = {
       if (e) e.innerHTML = txt;
       if (ok || forced) return true;
     });
-    const out = {}; slots.forEach(s => out[s] = App.tr[s].circStats()); return out;
+    const out = {}; slots.forEach(s => { out[s] = App.tr[s].circStats(); out[s].circ = Float32Array.from(App.tr[s].circ); }); return out;
   },
   async sonyRange() {
     const d = App.drv, slots = this.slots();
@@ -235,6 +310,118 @@ const Calib = {
     this.hist('Range', slots.map(s => Sticks.name(s) + ' circolarità ' + (after[s].rms != null ? pct(after[s].rms) : '?')).join(', '));
   },
 
+  /* ---- circolarità obiettivo (Sony) ---- */
+  targetCard(d) {
+    return `<div class="card"><h4>Circolarità su misura</h4>
+      <p class="muted">Calibra il bordo per ottenere l’errore medio di circolarità che vuoi. I controller Sony nuovi escono intorno al 7–9%: il bordo sfora un po’ il 100%, così in diagonale si arriva sempre al massimo.</p>
+      <div class="row"><span>Obiettivo</span><select id="calTarget"><option value="0.08" selected>7–9% (stile Sony, consigliato)</option><option value="0.06">6%</option><option value="0.10">10%</option><option value="0.12">12%</option><option value="0.03">3% (cerchio quasi perfetto)</option></select></div><div class="sp"></div>
+      <div class="row">${d.caps.finetune ? '<button class="btn pri" data-calbtn id="tgtAuto">Automatica</button>' : ''}<button class="btn ${d.caps.finetune ? '' : 'pri'}" data-calbtn id="tgtGuided">Guidata (anello)</button></div>
+      <p class="dim" style="font-size:14px;margin-bottom:0">${d.caps.finetune ? 'Automatica: misura la forma dello stick e regola da sola i parametri interni. ' : ''}Guidata: fai il range ruotando dentro un anello disegnato sullo schermo.</p></div>`;
+  },
+  ring(slots, rho, cov, N) {
+    this.onDraw = () => {
+      for (const s of slots) {
+        const cv = $('#c' + s); if (!cv) continue; const ctx = cv.getContext('2d'), c = cv.width / 2, R = c - 16, r = rho[s] * R;
+        ctx.lineWidth = 0.06 * R; ctx.strokeStyle = `rgba(${PAL.accRgb},.22)`; ctx.beginPath(); ctx.arc(c, c, r, 0, 7); ctx.stroke();
+        ctx.lineWidth = 4; for (let i = 0; i < N; i++) if (cov[s][i]) { ctx.strokeStyle = PAL.ok; ctx.beginPath(); ctx.arc(c, c, r, i / N * 2 * Math.PI, (i + 0.85) / N * 2 * Math.PI); ctx.stroke(); }
+        ctx.lineWidth = 1;
+      }
+    };
+  },
+  resultTable(slots, before, after, target) {
+    return `<table><thead><tr><th>Stick</th><th>Prima</th><th>Dopo</th><th>Obiettivo</th><th></th></tr></thead><tbody>${slots.map(s => { const a = after[s].rms; const ok = a != null && Math.abs(a - target) <= 0.012;
+      return `<tr><td>${Sticks.name(s)}</td><td class="mono">${before[s].rms != null ? pct(before[s].rms) : '—'}</td><td class="mono">${a != null ? pct(a) : '—'}</td><td class="mono">${pct(target, 0)}</td><td>${verdictEl(ok ? 'ok' : 'warn', ok ? 'centrato' : 'da ripetere')}</td></tr>`; }).join('')}</tbody></table>`;
+  },
+  async sonyRangeTarget(target) {
+    const d = App.drv, slots = this.slots();
+    const before = await this.measureCirc(slots, 'Misura della forma attuale');
+    const rho = {}, info = [];
+    for (const s of slots) {
+      const r = rhoForTarget(before[s].circ, target); if (!r) throw new Error('Misura insufficiente: ruota lo stick al bordo.');
+      rho[s] = clamp(r.rho, 0.7, 1.0); info.push(`${Sticks.name(s)}: anello al ${pct(rho[s], 0)}`);
+      if (r.min > target + 0.01) toast(`${Sticks.name(s)}: la forma attuale ha già un errore minimo di ${pct(r.min)}, l’obiettivo potrebbe non essere raggiungibile.`, 'warn', 7000);
+    }
+    this.wiz('<div class="big-instr">Rilascia gli stick</div>');
+    await this.stable(slots, f => this.atRest(f), 300, 0.04);
+    await d.rangeBegin(); this.dirty = true; this.updDirty();
+    const N = 72, cov = {}, rot = {}, last = {}, over = {}; const tol = 0.035;
+    slots.forEach(s => { cov[s] = new Uint8Array(N); rot[s] = { cw: 0, ccw: 0 }; last[s] = null; over[s] = 0; });
+    this._rho = rho; this.ring(slots, rho, cov, N);
+    this.wiz(`<div class="big-instr">Ruota ${slots.length > 1 ? 'entrambi gli stick' : 'lo stick'} tenendo il pallino <u>dentro l’anello colorato</u>, senza mai andare più fuori</div>
+      <p class="muted" style="text-align:center">${info.join(' · ')} · 3 giri per verso, lentamente. Il controller memorizza il punto più esterno: se esci dall’anello quella direzione viene “accorciata”.</p>
+      <div class="row" id="rgSt"></div><div class="sp"></div><div class="row"><button class="btn pri" id="rgEnd" disabled>Termina e scrivi</button><button class="btn sm" id="rgForce">Termina comunque</button></div>`);
+    let end = false, tt = 0; const t0 = now();
+    $('#rgEnd').onclick = () => end = true; $('#rgForce').onclick = () => end = true;
+    await this.wait(f => {
+      for (const s of slots) {
+        const p = f[s], r = Math.hypot(p.x, p.y);
+        if (r > rho[s] + 0.06) over[s]++;
+        if (Math.abs(r - rho[s]) <= tol) {
+          const a = angDeg(p.x, p.y); cov[s][Math.floor(a / 360 * N) % N] = 1;
+          if (last[s] != null) { let dd = a - last[s]; if (dd > 180) dd -= 360; if (dd < -180) dd += 360; if (Math.abs(dd) < 60) { if (dd > 0) rot[s].cw += dd; else rot[s].ccw -= dd; } }
+          last[s] = a;
+        } else if (r < rho[s] - 0.15) last[s] = null;
+      }
+      if (f.t - tt > 200) {
+        tt = f.t; let ok = f.t - t0 > 8000;
+        const html = slots.map(s => { const c = cov[s].reduce((a, b) => a + b, 0) / N; if (c < 0.97 || rot[s].cw < 900 || rot[s].ccw < 900) ok = false;
+          return `<span class="tag">${Sticks.name(s)}: anello ${pct(c, 0)} · ↻ ${(rot[s].cw / 360).toFixed(1)} · ↺ ${(rot[s].ccw / 360).toFixed(1)}${over[s] > 20 ? ' · <span class="warn">uscito dall’anello</span>' : ''}</span>`; }).join('');
+        const e = $('#rgSt'); if (e) e.innerHTML = html; const b = $('#rgEnd'); if (b) b.disabled = !ok;
+      }
+      if (end) return true;
+    });
+    this.onDraw = null;
+    this.wiz('<div class="big-instr">Rilascia gli stick: scrittura…</div>');
+    await this.stable(slots, f => this.atRest(f), 300, 0.05);
+    await d.rangeEnd();
+    const after = await this.measureCirc(slots, 'Verifica');
+    App.lastCirc = App.lastCirc || {}; slots.forEach(s => App.lastCirc[s] = after[s]);
+    const okAll = slots.every(s => after[s].rms != null && Math.abs(after[s].rms - target) <= 0.012);
+    this.wiz(`<h4>Range con circolarità obiettivo (temporaneo)</h4>${this.resultTable(slots, before, after, target)}<div class="sp"></div>
+      <div class="note ${okAll ? 'g' : 'w'}">${okAll ? 'Obiettivo raggiunto. Se ti va bene premi <b>Salva in modo permanente</b>.' : 'Non ancora nell’intervallo: ripeti, TotorTool ricalcola l’anello partendo dal risultato attuale.'}</div><div class="sp"></div>
+      <button class="btn" id="tgtAgain">Ripeti con correzione</button>`);
+    $('#tgtAgain').onclick = () => this.runSafe(() => this.sonyRangeTarget(target));
+    this.hist('Range con circolarità obiettivo ' + pct(target, 0), slots.map(s => Sticks.name(s) + ' ' + (after[s].rms != null ? pct(after[s].rms) : '?')).join(', '));
+  },
+  applyRho(s, rho) {
+    const i = n => FT_NAMES.indexOf(s + n), cx = this.ft[i('X')], cy = this.ft[i('Y')];
+    this.ft[i('L')] = cx - (cx - this.ft[i('L')]) * rho; this.ft[i('R')] = cx + (this.ft[i('R')] - cx) * rho;
+    this.ft[i('T')] = cy - (cy - this.ft[i('T')]) * rho; this.ft[i('B')] = cy + (this.ft[i('B')] - cy) * rho;
+    this.ft = this.ft.map(v => clamp(Math.round(v), 0, 65535));
+  },
+  async ftTargetAuto(target) {
+    const d = App.drv, slots = this.slots();
+    await this.ftPrep();
+    const first = await this.measureCirc(slots, 'Misura della forma attuale');
+    let prof = first;
+    for (let it = 0; it < 3; it++) {
+      for (const s of slots) { const r = rhoForTarget(prof[s].circ, target); if (!r) throw new Error('Misura insufficiente: ruota lo stick al bordo.'); this.applyRho(s, clamp(r.rho, 0.6, 1.4)); }
+      await d.writeFinetune(this.ft); this.dirty = true; this.updDirty(); await sleep(150);
+      prof = await this.measureCirc(slots, it ? `Controllo ${it + 1}` : 'Controllo');
+      if (slots.every(s => prof[s].rms != null && Math.abs(prof[s].rms - target) <= 0.008)) break;
+    }
+    App.lastCirc = App.lastCirc || {}; slots.forEach(s => App.lastCirc[s] = prof[s]);
+    this.renderFt();
+    this.wiz(`<h4>Circolarità regolata (temporanea)</h4>${this.resultTable(slots, first, prof, target)}<div class="sp"></div><div class="note g">Se il risultato ti convince premi <b>Salva in modo permanente</b>. “Ripristina valori iniziali” nel fine-tuning annulla.</div>`);
+    this.hist('Circolarità automatica obiettivo ' + pct(target, 0), slots.map(s => Sticks.name(s) + ' ' + (prof[s].rms != null ? pct(prof[s].rms) : '?')).join(', '));
+  },
+  /* ---- reset ---- */
+  resetCard(d) {
+    if (d.caps.finetune) {
+      const o = this.devKey(d) && store.get('ftorig.' + this.devKey(d));
+      return `<div class="card"><h4>Reset calibrazione</h4><p class="muted">Il DualSense non ha un comando di ripristino di fabbrica. TotorTool ha copiato i valori interni la prima volta che hai collegato questo controller${o ? ` (<b>${esc(this.fmtDate(o.t, true))}</b>)` : ''}: il reset li riscrive e li salva.</p>
+        <button class="btn danger" data-calbtn id="calReset" ${o ? '' : 'disabled'}>Reset ai valori originali</button></div>`;
+    }
+    return `<div class="card"><h4>Reset calibrazione</h4><p class="muted">Il DualShock 4 non permette di rileggere né di ripristinare i valori di fabbrica: nessun programma può farlo. Le modifiche <b>non ancora salvate</b> si annullano con “Annulla (riavvia controller)”; una calibrazione già salvata si corregge solo ricalibrando.</p></div>`;
+  },
+  async sonyReset() {
+    const d = App.drv, o = store.get('ftorig.' + this.devKey(d)); if (!o) return;
+    if (!confirm('Riportare la calibrazione ai valori letti il ' + this.fmtDate(o.t, true) + ' e salvarla in modo permanente?')) return;
+    await this.ftPrep(); this.ft = o.vals.slice(); await d.writeFinetune(this.ft); await sleep(150);
+    await d.savePermanent(); this.dirty = false;
+    await this.recordSave('Reset ai valori originali', 'valori del primo collegamento (' + this.fmtDate(o.t, true) + ')');
+    this.render(); toast('Calibrazione riportata ai valori originali e salvata.', 'ok', 6000);
+  },
   /* ---- DS4 grilletti (beta) ---- */
   async ds4Trig() {
     const d = App.drv;
@@ -260,7 +447,8 @@ const Calib = {
   },
 
   /* ---- DualSense fine-tuning ---- */
-  async ftOpen() {
+  async ftOpen() { await this.ftPrep(); this.renderFt(); this.wiz('<span class="ok">Fine-tuning pronto.</span> Valori attuali salvati come backup (anche sul browser). Usa i pulsanti automatici o modifica a mano.'); },
+  async ftPrep() {
     const d = App.drv;
     this.wiz('Preparazione…');
     let nv = await d.nvStatus();
@@ -268,8 +456,6 @@ const Calib = {
     const vals = await d.readFinetune(); if (!vals) throw new Error('Impossibile leggere i parametri interni');
     this.ft = vals.slice(); if (!this.ftOrig) this.ftOrig = vals.slice();
     const key = 'ftbak.' + (d.mac || 'ds5'); const bk = store.get(key, []) || []; bk.push({ t: Date.now(), vals }); store.set(key, bk.slice(-10));
-    this.renderFt();
-    this.wiz('<span class="ok">Fine-tuning pronto.</span> Valori attuali salvati come backup (anche sul browser). Usa i pulsanti automatici o modifica a mano.');
   },
   renderFt() {
     const d = App.drv, box = $('#ftBox'); if (!box || !this.ft) return;
@@ -366,33 +552,36 @@ const Calib = {
     if (!d.spiOk) { body.innerHTML = '<div class="note d">La memoria di calibrazione non risponde: probabilmente il controller non è originale. Calibrazione disattivata.</div>'; return; }
     const slots = this.slots(), bkKey = 'swbak.' + (d.mac || d.model), bk = store.get(bkKey, []) || [];
     const calRow = (lab, c) => c ? `<td class="mono">${c.cx},${c.cy}</td><td class="mono">+${c.xp}/−${c.xn}</td><td class="mono">+${c.yp}/−${c.yn}</td>` : '<td colspan="3" class="dim">assente</td>';
-    body.innerHTML = `${this.precheck()}<div class="sp"></div>
+    body.innerHTML = `${this.lastCard(d)}<div class="sp"></div>${this.precheck()}<div class="sp"></div>
     <div class="grid g2">
       <div class="card"><h4>Calibrazioni in memoria</h4><table><thead><tr><th>Stick</th><th>Tipo</th><th>Centro X,Y</th><th>Range X</th><th>Range Y</th></tr></thead><tbody>
         ${slots.map(s => { const k = this.calKey(s); return `<tr><td rowspan="2">${Sticks.name(s)}<br><span class="tag">in uso: ${esc(d.calSrc[k])}</span></td><td>fabbrica</td>${calRow('f', d.factory[k])}</tr><tr><td>utente</td>${calRow('u', d.user[k])}</tr>`; }).join('')}
       </tbody></table><div class="sp"></div>
-      <div class="row"><button class="btn danger" data-calbtn id="swFactory">Torna alla calibrazione di fabbrica</button>${bk.length ? `<button class="btn" data-calbtn id="swBk">Ripristina backup (${esc(new Date(bk[bk.length - 1].t).toLocaleString('it-IT'))})</button>` : ''}</div></div>
+      <div class="row"><button class="btn danger" data-calbtn id="swFactory">Reset di tutte le calibrazioni</button>${bk.length ? `<button class="btn" data-calbtn id="swBk">Ripristina backup (${esc(new Date(bk[bk.length - 1].t).toLocaleString('it-IT'))})</button>` : ''}</div></div>
       ${this.liveCard()}
     </div><div class="sp"></div>
     <div class="card hl"><div class="hd"><h4>Nuova calibrazione</h4><div class="r"><button class="btn sm danger" id="calCancel" style="display:none">Interrompi</button></div></div>
-      <div class="row"><span>Margine al bordo</span><select id="swMargin"><option value="0.02">2%</option><option value="0.04" selected>4% (consigliato)</option><option value="0.07">7%</option></select><button class="btn pri" data-calbtn id="swStart">Avvia calibrazione</button></div>
-      <p class="dim" style="font-size:12px">Il margine fa arrivare lo stick al 100% poco prima del finecorsa meccanico: evita che in alcune direzioni non si raggiunga mai il massimo.</p>
+      <div class="row"><span>Obiettivo</span><select id="swMargin">
+        <option value="t0.08" selected>Circolarità 7–9% (stile console, consigliato per giocare)</option><option value="t0.06">Circolarità 6%</option><option value="t0.10">Circolarità 10%</option><option value="t0.12">Circolarità 12%</option>
+        <option value="0.02">Precisa, margine al bordo 2%</option><option value="0.04">Precisa, margine al bordo 4%</option><option value="0.07">Precisa, margine al bordo 7%</option></select><button class="btn pri" data-calbtn id="swStart">Avvia calibrazione</button></div>
+      <p class="dim" style="font-size:14px">Con la circolarità obiettivo TotorTool calcola, dai giri che fai, quanto deve sforare il bordo per ottenere l’errore medio scelto. “Precisa” porta lo stick al 100% poco prima del finecorsa.</p>
       <div id="calWiz" class="muted"></div></div>`;
     $('#swStart').onclick = () => this.runSafe(() => this.swCal());
     $('#swFactory').onclick = () => this.runSafe(async () => {
-      if (!confirm('Cancellare la calibrazione utente e tornare a quella di fabbrica?')) return;
-      this.swBackup(d); for (const s of slots) await d.eraseUserCal(this.calKey(s));
-      await d.loadCal(); App.renderDevice(); this.hist('Ripristino calibrazione di fabbrica', 'ok'); this.render(); toast('Calibrazione di fabbrica ripristinata.', 'ok');
+      if (!confirm('Reset di tutte le calibrazioni?\nVengono cancellate le calibrazioni utente di entrambi gli stick e dei sensori di movimento: il controller torna a usare quelle di fabbrica. Prima viene fatta una copia di backup.')) return;
+      this.swBackup(d); await d.eraseUserCal('L'); await d.eraseUserCal('R'); try { await d.eraseUserImu(); } catch (e) { console.warn('imu', e); }
+      await d.loadCal(); await this.recordSave('Reset di tutte le calibrazioni (fabbrica)', 'stick sinistro, stick destro, sensori di movimento'); this.render(); toast('Calibrazione di fabbrica ripristinata.', 'ok');
     });
     if ($('#swBk')) $('#swBk').onclick = () => this.runSafe(async () => {
       const b = bk[bk.length - 1]; if (!confirm('Riscrivere l’area di calibrazione utente com’era il ' + new Date(b.t).toLocaleString('it-IT') + '?')) return;
-      await d.writeRawUser(b.raw); await d.loadCal(); App.renderDevice(); this.render(); toast('Backup ripristinato.', 'ok');
+      await d.writeRawUser(b.raw); await d.loadCal(); await this.recordSave('Ripristino backup del ' + this.fmtDate(b.t, true), ''); this.render(); toast('Backup ripristinato.', 'ok');
     });
     $('#calCancel').onclick = () => this.cancelWaits();
+    this.bindHist();
   },
   swBackup(d) { if (!d.userRaw) return; const key = 'swbak.' + (d.mac || d.model), bk = store.get(key, []) || []; bk.push({ t: Date.now(), raw: d.userRaw }); store.set(key, bk.slice(-10)); },
   async swCal() {
-    const d = App.drv, slots = this.slots(), margin = +$('#swMargin').value;
+    const d = App.drv, slots = this.slots(), mv = $('#swMargin').value, target = mv.startsWith('t') ? +mv.slice(1) : 0, margin = target ? 0 : +mv;
     const old = { L: { ...d.cal.L }, R: { ...d.cal.R } };
     // 1 centro
     this.wiz('<div class="big-instr">Rilascia gli stick e non toccarli</div>');
@@ -401,13 +590,14 @@ const Calib = {
     await this.wait(f => { if (t0 == null) t0 = f.t; slots.forEach(s => { C[s].x.push(f[s].rx); C[s].y.push(f[s].ry); }); if (f.t - t0 > 1500) return true; });
     const ctr = {}; slots.forEach(s => ctr[s] = { cx: mean(C[s].x), cy: mean(C[s].y), sx: std(C[s].x), sy: std(C[s].y) });
     // 2 bordo
-    const E = {}; slots.forEach(s => E[s] = { xmax: -1e9, xmin: 1e9, ymax: -1e9, ymin: 1e9, hx: [], hy: [], cov: new Uint8Array(72), cw: 0, ccw: 0, la: null });
+    const E = {}; slots.forEach(s => E[s] = { xmax: -1e9, xmin: 1e9, ymax: -1e9, ymin: 1e9, hx: [], hy: [], cov: new Uint8Array(72), cw: 0, ccw: 0, la: null, pts: [] });
     this.wiz(`<div class="big-instr">Ruota ${slots.length > 1 ? 'entrambi gli stick' : 'lo stick'} al bordo: 3 giri per verso, lentamente</div><div class="sp"></div><div class="row" id="swSt"></div><div class="sp"></div><button class="btn pri" id="swEnd" disabled>Calcola</button>`);
     let end = false; $('#swEnd').onclick = () => end = true; let tt = 0; const ts = now();
     await this.wait(f => {
       for (const s of slots) {
         const e = E[s], p = f[s];
         e.hx.push(p.rx); e.hy.push(p.ry); if (e.hx.length > 3) { e.hx.shift(); e.hy.shift(); }
+        if (e.pts.length < 20000) e.pts.push([p.rx, p.ry]);
         if (e.hx.length === 3) { const mx = [...e.hx].sort((a, b) => a - b)[1], my = [...e.hy].sort((a, b) => a - b)[1]; e.xmax = Math.max(e.xmax, mx); e.xmin = Math.min(e.xmin, mx); e.ymax = Math.max(e.ymax, my); e.ymin = Math.min(e.ymin, my); }
         const r = Math.hypot(p.x, p.y);
         if (r > 0.6) { const a = angDeg(p.x, p.y); e.cov[Math.floor(a / 5) % 72] = 1; if (e.la != null) { let dd = a - e.la; if (dd > 180) dd -= 360; if (dd < -180) dd += 360; if (Math.abs(dd) < 60) { if (dd > 0) e.cw += dd; else e.ccw -= dd; } } e.la = a; } else e.la = null;
@@ -422,7 +612,16 @@ const Calib = {
     // 3 calcolo
     const nc = {};
     for (const s of slots) {
-      const c = ctr[s], e = E[s], m = 1 - margin;
+      const c = ctr[s], e = E[s];
+      let m = 1 - margin;
+      if (target) { // scala che porta l'errore medio di circolarità all'obiettivo, simulata sui giri appena fatti
+        const sim = sc => { const cal = { cx: c.cx, cy: c.cy, xp: (e.xmax - c.cx) * sc, xn: (c.cx - e.xmin) * sc, yp: (e.ymax - c.cy) * sc, yn: (c.cy - e.ymin) * sc };
+          return rmsFromSectors(circFromPoints(e.pts.map(([x, y]) => { const dx = x - cal.cx, dy = y - cal.cy; return [clamp(dx >= 0 ? dx / cal.xp : dx / cal.xn, -1, 1), clamp(-(dy >= 0 ? dy / cal.yp : dy / cal.yn), -1, 1)]; }))); };
+        const cand = []; for (let sc = 1.05; sc >= 0.6; sc -= 0.005) { const r = sim(sc); if (r != null) cand.push([sc, r]); }
+        let mi = 0; cand.forEach((q, i) => { if (q[1] < cand[mi][1]) mi = i; });
+        let best = cand[mi]; for (const q of cand.slice(mi)) if (Math.abs(q[1] - target) < Math.abs(best[1] - target)) best = q;
+        m = best[0];
+      }
       nc[s] = { cx: Math.round(c.cx), cy: Math.round(c.cy), xp: Math.round((e.xmax - c.cx) * m), xn: Math.round((c.cx - e.xmin) * m), yp: Math.round((e.ymax - c.cy) * m), yn: Math.round((c.cy - e.ymin) * m) };
       if (!SWCAL.valid(nc[s])) throw new Error(`${Sticks.name(s)}: valori misurati non plausibili (${JSON.stringify(nc[s])}). Ripeti ruotando fino al bordo.`);
     }
@@ -436,8 +635,8 @@ const Calib = {
     if (!choice) { d.cal = old; this.wiz('Calibrazione scartata: nessuna modifica al controller.'); return; }
     this.swBackup(d);
     for (const s of slots) await d.writeUserCal(this.calKey(s), nc[s]);
-    await d.loadCal(); App.renderDevice();
-    this.hist('Calibrazione utente Switch', slots.map(s => Sticks.name(s) + ' circolarità ' + (after[s].rms != null ? pct(after[s].rms) : '?')).join(', '));
+    await d.loadCal();
+    await this.recordSave('Calibrazione utente scritta', slots.map(s => Sticks.name(s) + ' circolarità ' + (after[s].rms != null ? pct(after[s].rms) : '?')).join(', '));
     toast('Calibrazione scritta e verificata.', 'ok', 6000);
     this.render(); this.wiz('<span class="ok">Calibrazione scritta e verificata nella memoria del controller.</span> Vale anche sulla console.');
   },

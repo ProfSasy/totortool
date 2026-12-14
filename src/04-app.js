@@ -91,6 +91,7 @@ const App = {
     $('#cardR').style.display = c.stick2 ? '' : 'none';
     $('#hR').closest('.card').style.display = c.stick2 ? '' : 'none';
     Tests.onAttach(drv);
+    try { await Calib.checkOnConnect(drv); } catch (e) { console.warn('ultima calibrazione', e); }
     this.renderDevice();
     if (this.panel === 'calib') Calib.render();
     toast('Collegato: <b>' + esc(drv.name) + '</b> (' + esc(drv.conn) + ')', 'ok');
@@ -174,7 +175,7 @@ const App = {
     const kv = $('#devKv'); kv.innerHTML = '';
     if (!d) return;
     for (const [k, v] of d.info) {
-      const cls = /CLONE|SBLOCCATA/.test(v) ? 'fail' : /originale/.test(v) ? 'ok' : '';
+      const cls = /CLONE|SBLOCCATA/.test(v) ? 'fail' : /originale|verificata/.test(v) ? 'ok' : k === 'Ultima calibrazione' && /poi modificata|sconosciuta/.test(v) ? 'warn' : '';
       kv.append(h('dt', {}, k), h('dd', { class: cls, title: v }, v));
     }
     kv.append(h('dt', {}, 'Batteria'), h('dd', { id: 'kvBat' }, '—'), h('dt', {}, 'Frequenza'), h('dd', { id: 'kvHz' }, '—'));

@@ -256,7 +256,7 @@ class DS5Driver extends SonyDriver {
     if (!ft && !this.edge) clone = true;
     this.genuine = !clone;
     inf.push(['Originale', clone ? '✕ PROBABILE CLONE' : '✓ Sony originale']);
-    if (serial) { inf.push(['Seriale', serial]); inf.push(['Colore', DS5_COLORS[serial.slice(4, 6)] || 'codice ' + serial.slice(4, 6)]); }
+    if (serial) { this.serial = serial; inf.push(['Seriale', serial]); inf.push(['Colore', DS5_COLORS[serial.slice(4, 6)] || 'codice ' + serial.slice(4, 6)]); }
     if (!this.edge) inf.push(['Scheda', SONY_BOARDS_DS5((hw >> 8) & 0xff)]);
     inf.push(['Firmware', date + ' ' + time]);
     inf.push(['FW / Update', hx(fw, 8) + ' / ' + hx(upd, 4)]);
@@ -422,7 +422,7 @@ class SwitchDriver extends HIDDriver {
       sl: !!((r | l) & 0x20), sr: !!((r | l) & 0x10)
     };
     const [lx, ly] = sw12(d, 5), [rx, ry] = sw12(d, 8);
-    const nm = (c, x, y) => { const dx = x - c.cx, dy = y - c.cy; return { x: dx >= 0 ? dx / c.xp : dx / c.xn, y: -(dy >= 0 ? dy / c.yp : dy / c.yn), rx: x, ry: y }; };
+    const nm = (c, x, y) => { const dx = x - c.cx, dy = y - c.cy; return { x: clamp(dx >= 0 ? dx / c.xp : dx / c.xn, -1, 1), y: clamp(-(dy >= 0 ? dy / c.yp : dy / c.yn), -1, 1), rx: x, ry: y }; };
     const bl = d[1] >> 4;
     const f = {
       t: now(), btn,
@@ -455,6 +455,7 @@ class SwitchDriver extends HIDDriver {
     if (chk[0] !== 0xB2 || chk[1] !== 0xA1 || data.some((v, i) => chk[2 + i] !== v)) throw new Error('Verifica dopo scrittura fallita');
   }
   async eraseUserCal(side) { await this.spiWrite(side === 'L' ? 0x8010 : 0x801B, [0xFF, 0xFF]); }
+  async eraseUserImu() { await this.spiWrite(0x8026, [0xFF, 0xFF]); } // calibrazione utente dei sensori di movimento
   async writeRawUser(bytes22) { await this.spiWrite(0x8010, bytes22.slice(0, 22)); }
 }
 

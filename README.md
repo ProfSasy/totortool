@@ -20,6 +20,12 @@ Test sugli analogici: drift a riposo, circolarità, ritorno al centro (isteresi)
 
 Sui controller Sony la calibrazione resta **temporanea** finché non premi “Salva in modo permanente”; “Annulla” riavvia il controller e ripristina lo stato precedente.
 
+Altre funzioni di calibrazione:
+
+- **Circolarità su misura**: scegli l’errore medio di circolarità (per esempio 7–9%, come i Sony nuovi). TotorTool misura la forma dello stick e calcola di quanto deve sforare il bordo. Sul DualSense regola i parametri da solo; sul DualShock 4 ti guida a fare il range dentro un anello disegnato sullo schermo; sullo Switch lo calcola dai giri che fai.
+- **Ultima calibrazione**: i controller non salvano la data delle calibrazioni, quindi TotorTool la registra (nel browser, legata al MAC del controller) e la mostra quando lo ricolleghi. Su DualSense e Switch controlla anche che i valori nel controller siano ancora quelli salvati. Lo storico si può esportare e importare su un altro PC.
+- **Reset**: sullo Switch cancella tutte le calibrazioni utente (stick e sensori di movimento) e torna a quelle di fabbrica; sul DualSense riscrive i valori copiati al primo collegamento con TotorTool. Sul DualShock 4 non è possibile ripristinare i valori di fabbrica.
+
 ## Linux
 
 Il browser deve poter leggere `/dev/hidraw*`. Crea `/etc/udev/rules.d/70-totortool.rules`:
