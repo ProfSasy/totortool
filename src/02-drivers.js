@@ -201,7 +201,7 @@ class DS5Driver extends SonyDriver {
     super(dev); this.edge = dev.productId === 0x0df2; this.model = this.edge ? 'DS5E' : 'DS5'; this.name = this.edge ? 'DualSense Edge' : 'DualSense';
     this.buttonDefs = SONY_BTNS.map(([id, l, g]) => ({ id, label: id === 'share' ? 'Create' : l, group: g })).concat([{ id: 'mute', label: 'Mute', group: 'centro' }]);
     if (this.edge) this.buttonDefs.push({ id: 'fnl', label: 'Fn sx', group: 'retro' }, { id: 'fnr', label: 'Fn dx', group: 'retro' }, { id: 'bl', label: 'Paletta sx', group: 'retro' }, { id: 'br', label: 'Paletta dx', group: 'retro' });
-    this.caps = { rumble: true, light: true, player: true, mute: true, adaptive: true, imu: true, touch: true, audioJack: true, speaker: true, mic: true, stick2: true, trig: true, sonyCalib: !this.edge, finetune: !this.edge };
+    this.caps = { rumble: true, light: true, player: true, mute: true, adaptive: true, imu: true, touch: true, audioJack: true, speaker: true, mic: true, stick2: true, trig: true, sonyCalib: true, finetune: true };
     this.touchSize = [1920, 1080];
     this._chan = Promise.resolve();
   }
@@ -262,6 +262,12 @@ class DS5Driver extends SonyDriver {
     inf.push(['FW / Update', hx(fw, 8) + ' / ' + hx(upd, 4)]);
     try { const m = await this.chan(async () => { await this.sendFeat(0x80, [9, 2]); return await this.recvFeat(0x81, 1000); }); this.mac = [9, 8, 7, 6, 5, 4].map(i => hx(m.getUint8(i))).join(':'); inf.push(['MAC', this.mac]); } catch (e) { }
     try { const b = await this.testCmd(2, 6, 2); const mv = b ? new DataView(b).getUint16(0, true) : 0; if (mv) inf.push(['Tensione batteria', (mv / 1000).toFixed(2) + ' V']); } catch (e) { }
+    if (this.edge) {
+      try {
+        const bc = await this.chan(async () => { const r = []; for (const i of [0, 1]) { await this.sendFeat(0x80, [21, 34, i]); await sleep(100); const d = await this.recvFeat(0x81, 1000); r.push(new TextDecoder().decode(d.buffer.slice(21, 38)).replace(/\0/g, '').trim()); } return r; });
+        inf.push(['Modulo stick sx', bc[1] || 'sconosciuto'], ['Modulo stick dx', bc[0] || 'sconosciuto']);
+      } catch (e) { inf.push(['Moduli stick', 'non leggibili']); }
+    }
     this.nv = await this.nvStatus(); inf.push(['Memoria (NVS)', this.nv.txt]);
     if (clone) this.caps.calib = false;
   }
@@ -296,22 +302,42 @@ class DS5Driver extends SonyDriver {
   }
   async nvLock() { await this.chan(async () => { await this.sendFeat(0x80, [3, 1]); await this.recvFeat(0x81, 1000); }); }
   async nvUnlock() { await this.chan(async () => { await this.sendFeat(0x80, [3, 2, 101, 50, 64, 12]); await this.recvFeat(0x81, 1000); }); }
-  async savePermanent() { await this.nvUnlock(); await this.nvLock(); this.nv = await this.nvStatus(); }
+  async savePermanent(progress) {
+    if (!this.edge) { await this.nvUnlock(); await this.nvLock(); this.nv = await this.nvStatus(); return; }
+    // DualSense Edge: la calibrazione vive nei moduli stick (procedura di DualShock Calibration GUI)
+    const p = v => progress && progress(v);
+    p(5); await sleep(100);
+    await this.edgeModule(0, 'unlock'); p(15); await this.edgeModule(1, 'unlock'); p(30);
+    await this.nvUnlock(); await sleep(50); p(45);
+    const data = await this.readFinetune(); if (!data) throw new Error('Impossibile leggere i dati degli stick');
+    await sleep(50); p(60); await this.writeFinetune(data); await sleep(100);
+    await this.edgeModule(0, 'lock'); p(80); await this.edgeModule(1, 'lock'); p(95);
+    await sleep(100); await this.nvLock(); await sleep(250); p(100);
+    this.nv = await this.nvStatus();
+  }
+  async edgeModule(i, act) {
+    const [cmd, arg, exp] = act === 'unlock' ? [6, 11, [21, 6, 2]] : [4, 8, [21, 4, 2]];
+    await this.chan(async () => {
+      await this.sendFeat(0x80, [21, cmd, i, arg]); await sleep(200);
+      for (let a = 0; a < 10; a++) { const d = await this.recvFeat(0x81, 1000); if (exp.every((b, k) => d.getUint8(1 + k) === b)) return; await sleep(50); }
+      throw new Error(`Impossibile ${act === 'unlock' ? 'sbloccare' : 'bloccare'} il modulo ${i ? 'destro' : 'sinistro'}: controlla il ponticello (jumper) sul modulo.`);
+    });
+  }
   async reboot() { try { await this.sendFeat(0x80, [1, 1]); } catch (e) { } }
   async _cmd(arr, exp) {
     await this.sendFeat(0x82, arr); await sleep(80);
     const d = await this.recvFeat(0x83, 1500); const r = d.getUint32(0, false);
-    if (r !== exp) throw new Error('Risposta inattesa dal controller: ' + hx(r, 8));
+    if (!(Array.isArray(exp) ? exp.includes(r) : r === exp)) throw new Error('Risposta inattesa dal controller: ' + hx(r, 8));
   }
   centerBegin() { return this._cmd([1, 1, 1], 0x83010101); }
   centerSample() { return this._cmd([3, 1, 1], 0x83010101); }
-  centerEnd() { return this._cmd([2, 1, 1], 0x83010102); }
+  async centerEnd() { if (!this.edge) return this._cmd([2, 1, 1], 0x83010102); await this._cmd([2, 1, 1], 0x83010101); await this._cmd([2, 1, 1], [0x83010103, 0x83010312]); }
   rangeBegin() { return this._cmd([1, 1, 2], 0x83010201); }
-  rangeEnd() { return this._cmd([2, 1, 2], 0x83010202); }
+  async rangeEnd() { if (!this.edge) return this._cmd([2, 1, 2], 0x83010202); await this._cmd([2, 1, 2], 0x83010201); await this._cmd([2, 1, 2], 0x83010203); }
   /* fine-tuning: 12 valori a 16 bit  LL LT RL RT LR LB RR RB LX LY RX RY */
   async readFinetune() {
     return this.chan(async () => {
-      await this.sendFeat(0x80, [12, 2]); await sleep(100);
+      await this.sendFeat(0x80, [12, this.edge ? 4 : 2]); await sleep(100);
       const d = await this.recvFeat(0x81, 1000);
       if (d.getUint8(0) !== 0x81 || d.getUint8(1) !== 12 || (d.getUint8(2) !== 2 && d.getUint8(2) !== 4) || d.getUint8(3) !== 2) return null;
       return Array.from({ length: 12 }, (_, i) => d.getUint16(4 + i * 2, true));

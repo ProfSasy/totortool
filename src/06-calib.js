@@ -72,11 +72,11 @@ const Calib = {
   renderSony(d, body) {
     const ok = d.conn === 'USB' && d.genuine !== false && !d.edge;
     $('#calSub').innerHTML = 'Calibrazione scritta nel firmware del controller. Prima è <b>temporanea</b>: la provi, poi decidi se salvarla.';
-    if (d.edge) { body.innerHTML = '<div class="note w">Il DualSense Edge usa profili interni diversi: la calibrazione non è supportata da TotorTool. Tutti i test funzionano.</div>'; return; }
     if (d.conn !== 'USB') { body.innerHTML = '<div class="note w">Collega il controller con il <b>cavo USB</b> e premi di nuovo Connetti: la calibrazione via Bluetooth non è possibile.</div>'; return; }
     if (d.genuine === false) { body.innerHTML = '<div class="note d">Il controller non risulta originale Sony: la calibrazione è disattivata per non rischiare di danneggiarlo.</div>'; return; }
     body.innerHTML = `
     ${this.lastCard(d)}<div class="sp"></div>
+    ${d.edge ? '<div class="note w"><b>DualSense Edge</b>: la calibrazione viene salvata dentro i moduli stick. Perché resti dopo il riavvio serve il ponticello (jumper) che sblocca la scrittura sui moduli. Se dopo “Salva in modo permanente” e un riavvio torna la calibrazione di prima, controlla i collegamenti del ponticello.</div><div class="sp"></div>' : ''}
     ${this.precheck()}<div class="sp"></div>
     <div class="grid g2" style="align-items:start">
       <div class="card hl"><div class="hd"><h4>Stato memoria</h4><span id="calDirty"></span></div>
@@ -94,7 +94,7 @@ const Calib = {
       <div class="card"><h4>2 · Range (bordo)</h4><p class="muted">Insegna al controller fin dove arriva lo stick. TotorTool controlla che tu abbia coperto <b>tutto il bordo</b> in entrambi i versi prima di scrivere, poi misura la circolarità.</p><button class="btn pri" data-calbtn id="calRange">Avvia range</button></div>
       ${this.targetCard(d)}
       ${this.resetCard(d)}
-      ${d.caps.finetune ? `<div class="card"><h4>Fine-tuning manuale e automatico</h4><p class="muted">Solo DualSense: regola i 12 parametri interni con ricerca automatica, centro con precisione sotto il singolo step e bordo uguale in tutte e 4 le direzioni.</p><button class="btn pri" data-calbtn id="calFtOpen">Apri fine-tuning</button></div>` : ''}
+      ${d.caps.finetune ? `<div class="card"><h4>Fine-tuning manuale e automatico</h4><p class="muted">DualSense ed Edge: regola i 12 parametri interni con ricerca automatica, centro con precisione sotto il singolo step e bordo uguale in tutte e 4 le direzioni.</p><button class="btn pri" data-calbtn id="calFtOpen">Apri fine-tuning</button></div>` : ''}
       ${d.caps.trigCalib ? `<div class="card"><h4>Grilletti L2/R2 <span class="tag">beta</span></h4><p class="muted">Ricalibra la corsa dei grilletti del DualShock 4 (riposo, metà, fondo). Utile dopo la sostituzione dei potenziometri dei grilletti. Resta temporanea finché non salvi.</p><button class="btn" data-calbtn id="calTrig">Avvia grilletti</button></div>` : ''}
     </div>
     <div class="sp"></div><div id="ftBox"></div>`;
@@ -193,7 +193,7 @@ const Calib = {
   async save() {
     const d = App.drv; if (!d) return;
     this.setBusy(true);
-    try { await d.savePermanent(); this.dirty = false; await this.recordSave('Calibrazione salvata', ''); toast('Calibrazione <b>salvata in modo permanente</b>.', 'ok', 6000); if (d.nv && d.nv.locked === false) toast('Attenzione: la memoria risulta ancora sbloccata.', 'warn'); }
+    try { if (d.edge) this.wiz('<div class="big-instr">Scrittura nei moduli stick…</div><div class="sp"></div><div class="prog"><i id="edgeP"></i></div>'); await d.savePermanent(v => { const e = $('#edgeP'); if (e) e.style.width = v + '%'; }); this.dirty = false; await this.recordSave('Calibrazione salvata', d.edge ? 'scritta nei moduli stick' : ''); toast('Calibrazione <b>salvata in modo permanente</b>.', 'ok', 6000); if (d.nv && d.nv.locked === false) toast('Attenzione: la memoria risulta ancora sbloccata.', 'warn'); }
     catch (e) { toast('Salvataggio fallito: ' + esc(e.message), 'fail', 8000); }
     finally { this.setBusy(false); this.updDirty(); const i = d.info.findIndex(r => r[0] === 'Memoria (NVS)'); if (i >= 0 && d.nv) d.info[i][1] = d.nv.txt; App.renderDevice(); this.render(); }
   },
@@ -409,7 +409,7 @@ const Calib = {
   resetCard(d) {
     if (d.caps.finetune) {
       const o = this.devKey(d) && store.get('ftorig.' + this.devKey(d));
-      return `<div class="card"><h4>Reset calibrazione</h4><p class="muted">Il DualSense non ha un comando di ripristino di fabbrica. TotorTool ha copiato i valori interni la prima volta che hai collegato questo controller${o ? ` (<b>${esc(this.fmtDate(o.t, true))}</b>)` : ''}: il reset li riscrive e li salva.</p>
+      return `<div class="card"><h4>Reset calibrazione</h4><p class="muted">Il ${d.edge ? 'DualSense Edge' : 'DualSense'} non ha un comando di ripristino di fabbrica. TotorTool ha copiato i valori interni la prima volta che hai collegato questo controller${o ? ` (<b>${esc(this.fmtDate(o.t, true))}</b>)` : ''}: il reset li riscrive e li salva.</p>
         <button class="btn danger" data-calbtn id="calReset" ${o ? '' : 'disabled'}>Reset ai valori originali</button></div>`;
     }
     return `<div class="card"><h4>Reset calibrazione</h4><p class="muted">Il DualShock 4 non permette di rileggere né di ripristinare i valori di fabbrica: nessun programma può farlo. Le modifiche <b>non ancora salvate</b> si annullano con “Annulla (riavvia controller)”; una calibrazione già salvata si corregge solo ricalibrando.</p></div>`;
@@ -418,7 +418,7 @@ const Calib = {
     const d = App.drv, o = store.get('ftorig.' + this.devKey(d)); if (!o) return;
     if (!confirm('Riportare la calibrazione ai valori letti il ' + this.fmtDate(o.t, true) + ' e salvarla in modo permanente?')) return;
     await this.ftPrep(); this.ft = o.vals.slice(); await d.writeFinetune(this.ft); await sleep(150);
-    await d.savePermanent(); this.dirty = false;
+    await d.savePermanent(v => { const e = $('#edgeP'); if (e) e.style.width = v + '%'; }); this.dirty = false;
     await this.recordSave('Reset ai valori originali', 'valori del primo collegamento (' + this.fmtDate(o.t, true) + ')');
     this.render(); toast('Calibrazione riportata ai valori originali e salvata.', 'ok', 6000);
   },

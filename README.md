@@ -12,7 +12,7 @@ Funziona su Chrome ed Edge per PC (Windows, Linux, macOS). Dopo la prima apertur
 |---|---|---|
 | DualShock 4 (PS4) | pulsanti, analogici, grilletti, vibrazione, giroscopio, touchpad, barra luminosa, audio, cavo USB | centro, range, grilletti L2/R2 (beta) – permanente |
 | DualSense (PS5) | tutti i precedenti + grilletti adattivi, LED giocatore e microfono | centro, range, fine-tuning automatico – permanente |
-| DualSense Edge | tutti | non supportata |
+| DualSense Edge | tutti + pulsanti Fn e palette | come il DualSense, salvata nei moduli stick (serve il ponticello sui moduli) |
 | Switch Pro / Joy-Con | pulsanti, analogici, vibrazione HD, giroscopio, LED | calibrazione utente in memoria, ripristinabile |
 | Xbox e generici | pulsanti, analogici, grilletti, vibrazione | analisi e zone morte consigliate |
 
