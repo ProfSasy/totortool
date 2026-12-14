@@ -41,13 +41,27 @@ poi `sudo udevadm control --reload-rules && sudo udevadm trigger` e ricollega il
 
 ## Sviluppo
 
-Il codice è in `src/`. `python3 build.py` lo assembla in un unico `index.html` (con i font incorporati) e genera `sw.js` con un numero di versione nuovo. Basta fare commit e push: GitHub Pages pubblica la nuova versione e chi ha il sito aperto vede il banner “È disponibile una nuova versione”.
+Il codice è in `src/`. `python3 build.py` lo assembla in un unico `index.html` (con i font incorporati) e genera `sw.js` con un numero di versione nuovo. Le novità si scrivono in `src/changelog.json`. Dopo commit e push i test girano da soli e, se passano, il sito si aggiorna: chi ha TotorTool aperto vede il banner con le novità.
 
 ```
 src/        sorgenti (stile, pagina, driver dei controller, test, calibrazione, report, aggiornamenti)
 fonts/      font usati (con licenze)
-build.py    genera index.html e sw.js
+build.py    genera index.html, sw.js e changelog.json
+tests/      controller simulati e test automatici
+.github/    workflow: test e pubblicazione
 ```
+
+## Test automatici
+
+`tests/` contiene controller simulati (DualShock 4, DualSense, DualSense Edge, Switch Pro, Xbox) e `tests/run.py`, che prova collegamento, test, calibrazioni, log diagnostico e aggiornamenti in Chromium con Playwright:
+
+```
+pip install playwright && python -m playwright install chromium
+python tests/run.py            # tutti gli scenari
+python tests/run.py ds4 edge   # solo alcuni
+```
+
+A ogni push su `main`, GitHub Actions (`.github/workflows/test-e-pubblica.yml`) esegue i test e pubblica il sito **solo se passano tutti**.
 
 ## Crediti
 

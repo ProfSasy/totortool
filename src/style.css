@@ -251,6 +251,18 @@ body.nobg .bgfx{display:none}
 .swatches.lbl{row-gap:34px;padding-bottom:34px}
 .toggle{display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600}
 
-.updbar{position:fixed;left:50%;bottom:22px;transform:translate(-50%,140%);display:flex;align-items:center;gap:12px;padding:10px 12px 10px 18px;background:var(--raised);border:1px solid var(--y3);border-radius:8px;box-shadow:0 16px 40px rgba(0,0,0,.55);z-index:70;font-weight:600;transition:transform .25s ease-out;visibility:hidden}
+.updbar{position:fixed;left:50%;bottom:22px;transform:translate(-50%,140%);display:flex;flex-direction:column;gap:6px;padding:12px 14px 12px 18px;max-width:min(620px,calc(100vw - 40px));max-height:70vh;overflow:auto;background:var(--raised);border:1px solid var(--y3);border-radius:8px;box-shadow:0 16px 40px rgba(0,0,0,.55);z-index:70;font-weight:600;transition:transform .25s ease-out;visibility:hidden}
 .updbar.on{transform:translate(-50%,0);visibility:visible}
 @media print{.updbar{display:none}}
+
+.chip.rec{display:none;cursor:pointer;background:#B3261E!important;border-color:#B3261E!important;color:#fff!important;font-weight:700}
+.chip.rec.on{display:inline-flex}
+.chip.rec .dot{background:#fff!important;animation:recblink 1s steps(2,start) infinite}
+@keyframes recblink{to{opacity:.2}}
+
+.updhd{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.updhd b{margin-right:auto}
+.news{margin:6px 0 10px}
+.news ul{margin:4px 0 0;padding-left:20px;color:var(--tx2);font-size:15px}
+.news li{margin:2px 0}
+#updNews .news ul{font-size:14px}

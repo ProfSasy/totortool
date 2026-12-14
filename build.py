@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Assembla TotorTool in un unico index.html (font incorporati) e genera sw.js.
+"""Assembla TotorTool in un unico index.html (font incorporati) e genera sw.js e changelog.json.
+Le novità di ogni rilascio si scrivono in src/changelog.json (campo rel crescente).
 Uso:  python3 build.py        -> scrive index.html e sw.js nella cartella del repository
 Ogni build ha una versione nuova: chi ha il sito aperto vede il banner "Nuova versione disponibile"."""
-import base64, glob, hashlib, os, datetime
+import base64, glob, hashlib, json, os
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SRC, FONTS = os.path.join(ROOT, 'src'), os.path.join(ROOT, 'fonts')
 
@@ -26,9 +27,14 @@ css = faces + read(os.path.join(SRC, 'style.css'))
 body = read(os.path.join(SRC, 'body.html'))
 js = '\n'.join(read(p) for p in sorted(glob.glob(os.path.join(SRC, '0*.js'))))
 
-digest = hashlib.sha1((css + body + js).encode()).hexdigest()[:7]
-version = datetime.date.today().strftime('%Y.%m.%d') + '-' + digest
-js = js.replace('__VERSION__', version)
+changelog = json.loads(read(os.path.join(SRC, 'changelog.json')))
+changelog.sort(key=lambda e: -e['rel'])
+latest = changelog[0]
+changelog_js = json.dumps(changelog, ensure_ascii=False)
+# versione deterministica: data dell'ultima voce del changelog + impronta del contenuto
+digest = hashlib.sha1((css + body + js + changelog_js).encode()).hexdigest()[:7]
+version = latest['date'].replace('-', '.') + '-' + digest
+js = js.replace('__VERSION__', version).replace('__RELEASE__', str(latest['rel'])).replace('__CHANGELOG__', changelog_js)
 
 html = f'''<!DOCTYPE html>
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -47,6 +53,8 @@ html = f'''<!DOCTYPE html>
 
 with open(os.path.join(ROOT, 'index.html'), 'w', encoding='utf-8') as f:
     f.write(html)
+with open(os.path.join(ROOT, 'changelog.json'), 'w', encoding='utf-8') as f:
+    json.dump(changelog, f, ensure_ascii=False, indent=1)
 with open(os.path.join(ROOT, 'sw.js'), 'w', encoding='utf-8') as f:
     f.write(read(os.path.join(SRC, 'sw.js')).replace('__VERSION__', version))
 print('TotorTool', version, '->', len(html) // 1024, 'KB')

@@ -34,7 +34,7 @@ const App = {
   },
 
   show(p) {
-    this.panel = p;
+    this.panel = p; if (typeof Diag !== 'undefined') Diag.ui('pagina: ' + p);
     $$('#nav button').forEach(b => b.classList.toggle('act', b.dataset.p === p));
     $$('.panel').forEach(s => s.classList.toggle('act', s.id === 'p-' + p));
     if (p === 'calib') Calib.render();

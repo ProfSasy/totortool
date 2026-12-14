@@ -30,6 +30,7 @@ const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; 
 function crc32(bytes) { let c = 0xFFFFFFFF; for (const b of bytes) c = CRC_T[(c ^ b) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
 
 function toast(msg, type = 'info', ms = 4200) {
+  if (typeof Diag !== 'undefined') Diag.ui('[' + type + '] ' + msg);
   const t = h('div', { class: 'toast ' + type, html: msg });
   $('#toasts').append(t);
   setTimeout(() => t.remove(), ms);

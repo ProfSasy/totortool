@@ -35,7 +35,7 @@ class Driver {
 
 /* ---------------- HID base ---------------- */
 class HIDDriver extends Driver {
-  constructor(dev) { super(); this.dev = dev; this.hid = true; this._lostHandler = null; }
+  constructor(dev) { super(); this.dev = dev; this.hid = true; this._lostHandler = null; Diag.wrapDevice(dev); }
   featSize(id) {
     for (const c of this.dev.collections) {
       const r = (c.featureReports || []).find(x => x.reportId === id);
@@ -51,7 +51,7 @@ class HIDDriver extends Driver {
   async recvFeat(id, ms = 0) { return await withTimeout(this.dev.receiveFeatureReport(id), ms, 'feature 0x' + hx(id)); }
   async openDev() {
     if (!this.dev.opened) await this.dev.open();
-    this.dev.oninputreport = e => { try { this.parse(e); } catch (err) { console.warn(err); } };
+    this.dev.oninputreport = e => { if (Diag.on) Diag.log('in', e.reportId, e.data); try { this.parse(e); } catch (err) { console.warn(err); Diag.log('err', e.reportId, null, 'parse: ' + err.message); } };
   }
   async close() {
     try { await this.rumble(0, 0); } catch (e) { }
@@ -516,6 +516,7 @@ class GamepadDriver extends Driver {
     const gp = navigator.getGamepads()[this.idx];
     if (!gp || !gp.connected) { if (this.onLost) this.onLost(); return; }
     if (gp.timestamp === this.lastTs) return; this.lastTs = gp.timestamp;
+    if (Diag.on) Diag.log('gp', this.idx, JSON.stringify({ a: gp.axes.map(v => +v.toFixed(4)), b: gp.buttons.map(b => b.value ? +b.value.toFixed(3) : 0) }));
     const btn = {}; gp.buttons.forEach((b, i) => btn['b' + i] = b.pressed);
     const ax = i => gp.axes[i] || 0;
     this.emit({

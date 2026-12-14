@@ -266,14 +266,27 @@ body.nobg .bgfx{display:none}
 .swatches.lbl{row-gap:34px;padding-bottom:34px}
 .toggle{display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600}
 
-.updbar{position:fixed;left:50%;bottom:22px;transform:translate(-50%,140%);display:flex;align-items:center;gap:12px;padding:10px 12px 10px 18px;background:var(--raised);border:1px solid var(--y3);border-radius:8px;box-shadow:0 16px 40px rgba(0,0,0,.55);z-index:70;font-weight:600;transition:transform .25s ease-out;visibility:hidden}
+.updbar{position:fixed;left:50%;bottom:22px;transform:translate(-50%,140%);display:flex;flex-direction:column;gap:6px;padding:12px 14px 12px 18px;max-width:min(620px,calc(100vw - 40px));max-height:70vh;overflow:auto;background:var(--raised);border:1px solid var(--y3);border-radius:8px;box-shadow:0 16px 40px rgba(0,0,0,.55);z-index:70;font-weight:600;transition:transform .25s ease-out;visibility:hidden}
 .updbar.on{transform:translate(-50%,0);visibility:visible}
 @media print{.updbar{display:none}}
+
+.chip.rec{display:none;cursor:pointer;background:#B3261E!important;border-color:#B3261E!important;color:#fff!important;font-weight:700}
+.chip.rec.on{display:inline-flex}
+.chip.rec .dot{background:#fff!important;animation:recblink 1s steps(2,start) infinite}
+@keyframes recblink{to{opacity:.2}}
+
+.updhd{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.updhd b{margin-right:auto}
+.news{margin:6px 0 10px}
+.news ul{margin:4px 0 0;padding-left:20px;color:var(--tx2);font-size:15px}
+.news li{margin:2px 0}
+#updNews .news ul{font-size:14px}
 </style></head><body>
 <div class="bgfx" aria-hidden="true"><div class="grid"></div><i class="b1"></i><i class="b2"></i><i class="b3"></i><div class="wave w3"></div><div class="wave w1"></div><div class="wave w2"></div></div>
 <header>
   <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-width="3"/><path d="M20 6v6M20 28v6M6 20h6M28 20h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".45"/><circle cx="24" cy="17" r="7" fill="currentColor"/><circle cx="24" cy="17" r="2.6" style="fill:var(--band)"/></svg><b>TotorTool</b></div>
   <div class="hdr-actions">
+    <button class="chip rec" id="recChip" title="Registrazione del log diagnostico in corso"><span class="dot"></span>REC <span id="recTime">0:30</span></button>
     <span class="chip" id="connChip"><span class="dot"></span><span id="connTxt">Nessun controller</span></span>
     <button class="btn pri" id="btnHid" title="DualShock 4, DualSense, Switch Pro, Joy-Con: accesso completo (calibrazione, giroscopio, luci...)">Connetti PlayStation / Nintendo</button>
     <select id="gpSelect" title="Qualsiasi controller visto dal browser (Xbox, generici...)"><option value="">Altri controller (Xbox, generici)…</option></select>
@@ -540,6 +553,14 @@ body.nobg .bgfx{display:none}
 <section class="panel" id="p-help">
   <h2>Aiuto</h2>
   <p class="sub">Compatibilità, problemi di connessione e cosa fa ogni funzione.</p>
+  <div class="card hl" id="diagCard"><div class="hd"><h4>Log diagnostico</h4><div class="r"><span class="dim" id="diagCount"></span></div></div>
+    <p class="muted" style="margin-top:0">Se qualcosa non funziona con il tuo controller, registra un log mentre ripeti l’operazione (collegamento, test o calibrazione). Il file contiene i dati grezzi scambiati con il controller: mandalo a chi sviluppa TotorTool.</p>
+    <div class="row"><label class="row">Durata <select id="diagDur"><option value="10">10 s</option><option value="30" selected>30 s</option><option value="60">60 s</option><option value="120">2 min</option></select></label>
+      <label class="toggle"><input type="checkbox" id="diagAnon" checked> Nascondi MAC e numero di serie</label>
+      <button class="btn pri" id="diagStart">Avvia registrazione</button><button class="btn" id="diagStop" disabled>Ferma e salva</button></div>
+    <div class="sp"></div><div class="prog"><i id="diagProg"></i></div><div class="sp"></div><div id="diagRes" class="muted">Nessuna registrazione.</div>
+  </div>
+  <div class="sp"></div>
   <div class="grid g2">
     <div class="card"><h4>Cosa si può fare con ogni controller</h4>
       <table><thead><tr><th>Controller</th><th>Test</th><th>Calibrazione</th></tr></thead><tbody>
@@ -566,6 +587,7 @@ KERNEL=="hidraw*", KERNELS=="*057E:*", MODE="0666"</pre>poi <code>sudo udevadm c
       <p class="muted">Sui controller Nintendo TotorTool scrive solo nell’area “calibrazione utente” (la stessa usata dalla console); quella di fabbrica non viene mai toccata e si può tornare a lei con un clic.</p>
       <div class="note w"><b>Attenzione</b>: calibrare uno stick consumato non lo ripara. Se il test “Ritorno al centro” o “Punti morti” dà esito negativo, il modulo va sostituito prima di calibrare.</div>
     </div>
+    <div class="card"><h4>Novità</h4><div id="newsList"></div></div>
     <div class="card"><h4>Crediti</h4><p class="muted">I comandi di calibrazione dei controller Sony derivano dal progetto open source DualShock Calibration GUI di the_al (licenza MIT). Il protocollo Nintendo è documentato dalla comunità (dekuNukem, Joy-Con reverse engineering). TotorTool non è affiliato a Sony, Nintendo o Microsoft. Usalo a tuo rischio.</p><p class="dim">Versione <span id="appVer"></span> · <a href="https://github.com/ProfSasy/totortool" target="_blank" rel="noopener">codice su GitHub</a></p></div>
   </div>
 </section>
@@ -580,7 +602,7 @@ KERNEL=="hidraw*", KERNELS=="*057E:*", MODE="0666"</pre>poi <code>sudo udevadm c
   <div class="row"><button class="btn sm" id="gPrev">Indietro</button><button class="btn sm" id="gSkip">Salta</button><button class="btn pri sm" id="gNext">Avanti</button><button class="btn sm danger" id="gStop" style="margin-left:auto">Esci</button></div>
 </div>
 <div class="toast-wrap" id="toasts"></div>
-<div class="updbar" id="updBar" role="status"><span>È disponibile una nuova versione di TotorTool.</span><button class="btn pri sm" id="updGo">Aggiorna ora</button><button class="btn sm" id="updLater">Più tardi</button></div>
+<div class="updbar" id="updBar" role="status"><div class="updhd"><b>È disponibile una nuova versione di TotorTool</b><button class="btn pri sm" id="updGo">Aggiorna ora</button><button class="btn sm" id="updLater">Più tardi</button></div><div id="updNews" style="display:none"></div></div>
 
 <script>
 'use strict';
@@ -680,6 +702,7 @@ const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; 
 function crc32(bytes) { let c = 0xFFFFFFFF; for (const b of bytes) c = CRC_T[(c ^ b) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
 
 function toast(msg, type = 'info', ms = 4200) {
+  if (typeof Diag !== 'undefined') Diag.ui('[' + type + '] ' + msg);
   const t = h('div', { class: 'toast ' + type, html: msg });
   $('#toasts').append(t);
   setTimeout(() => t.remove(), ms);
@@ -756,7 +779,7 @@ class Driver {
 
 /* ---------------- HID base ---------------- */
 class HIDDriver extends Driver {
-  constructor(dev) { super(); this.dev = dev; this.hid = true; this._lostHandler = null; }
+  constructor(dev) { super(); this.dev = dev; this.hid = true; this._lostHandler = null; Diag.wrapDevice(dev); }
   featSize(id) {
     for (const c of this.dev.collections) {
       const r = (c.featureReports || []).find(x => x.reportId === id);
@@ -772,7 +795,7 @@ class HIDDriver extends Driver {
   async recvFeat(id, ms = 0) { return await withTimeout(this.dev.receiveFeatureReport(id), ms, 'feature 0x' + hx(id)); }
   async openDev() {
     if (!this.dev.opened) await this.dev.open();
-    this.dev.oninputreport = e => { try { this.parse(e); } catch (err) { console.warn(err); } };
+    this.dev.oninputreport = e => { if (Diag.on) Diag.log('in', e.reportId, e.data); try { this.parse(e); } catch (err) { console.warn(err); Diag.log('err', e.reportId, null, 'parse: ' + err.message); } };
   }
   async close() {
     try { await this.rumble(0, 0); } catch (e) { }
@@ -1237,6 +1260,7 @@ class GamepadDriver extends Driver {
     const gp = navigator.getGamepads()[this.idx];
     if (!gp || !gp.connected) { if (this.onLost) this.onLost(); return; }
     if (gp.timestamp === this.lastTs) return; this.lastTs = gp.timestamp;
+    if (Diag.on) Diag.log('gp', this.idx, JSON.stringify({ a: gp.axes.map(v => +v.toFixed(4)), b: gp.buttons.map(b => b.value ? +b.value.toFixed(3) : 0) }));
     const btn = {}; gp.buttons.forEach((b, i) => btn['b' + i] = b.pressed);
     const ax = i => gp.axes[i] || 0;
     this.emit({
@@ -1552,7 +1576,7 @@ const App = {
   },
 
   show(p) {
-    this.panel = p;
+    this.panel = p; if (typeof Diag !== 'undefined') Diag.ui('pagina: ' + p);
     $$('#nav button').forEach(b => b.classList.toggle('act', b.dataset.p === p));
     $$('.panel').forEach(s => s.classList.toggle('act', s.id === 'p-' + p));
     if (p === 'calib') Calib.render();
@@ -2267,7 +2291,7 @@ const Calib = {
   atRest(f) { return this.slots().every(s => Math.hypot(f[s].x, f[s].y) < 0.25); },
 
   setBusy(b) { this.busy = b; $$('#calBody [data-calbtn]').forEach(x => x.disabled = b); const c = $('#calCancel'); if (c) c.style.display = b ? '' : 'none'; },
-  wiz(html) { const e = $('#calWiz'); if (e) e.innerHTML = html; },
+  wiz(html) { const e = $('#calWiz'); if (e) e.innerHTML = html; Diag.ui('calibrazione: ' + html.slice(0, 400)); },
 
   /* ---------- rendering ---------- */
   render() {
@@ -2418,7 +2442,7 @@ const Calib = {
   async runSafe(fn) {
     if (this.busy) return; this.setBusy(true); this.target = null;
     try { await fn(); }
-    catch (e) { if (e.message === 'annullato') this.wiz('<span class="warn">Procedura interrotta.</span> ' + (this.dirty ? 'Ci sono modifiche temporanee: salvale o premi “Annulla (riavvia)”.' : '')); else { console.error(e); this.wiz('<span class="fail">Errore: ' + esc(e.message) + '</span>'); toast('Errore: ' + esc(e.message), 'fail', 8000); } }
+    catch (e) { if (e.message === 'annullato') this.wiz('<span class="warn">Procedura interrotta.</span> ' + (this.dirty ? 'Ci sono modifiche temporanee: salvale o premi “Annulla (riavvia)”.' : '')); else { console.error(e); this.wiz('<span class="fail">Errore: ' + esc(e.message) + '</span><p class="dim">Se si ripete, registra un log diagnostico dalla pagina Aiuto e mandalo a chi sviluppa TotorTool.</p>'); toast('Errore: ' + esc(e.message), 'fail', 8000); } }
     finally { this.setBusy(false); this.target = null; this.onDraw = null; this.updDirty(); }
   },
   async save() {
@@ -2976,10 +3000,13 @@ window.App = App;
 document.addEventListener('DOMContentLoaded', () => App.init());
 
 /* ============================ AGGIORNAMENTI ============================ */
-const APP_VERSION = '2026.12.14-ca85d51';
+const APP_VERSION = '2026.12.14-e660f3a';
+const APP_RELEASE = 4;
+const CHANGELOG = [{"rel": 4, "date": "2026-12-14", "title": "Log diagnostico e novità", "items": ["Log diagnostico (pagina Aiuto): registra i dati scambiati con il controller in un file da condividere, con l’opzione per nascondere MAC e numero di serie.", "Il banner di aggiornamento mostra cosa è cambiato.", "Ogni aggiornamento viene provato in automatico con i controller simulati prima di andare online."]}, {"rel": 3, "date": "2026-12-14", "title": "DualSense Edge", "items": ["Calibrazione completa dell’Edge, salvata dentro i moduli stick (serve il ponticello sui moduli).", "Lettura dei codici dei moduli stick."]}, {"rel": 2, "date": "2026-12-14", "title": "Calibrazione avanzata", "items": ["Data dell’ultima calibrazione, con verifica dei valori su DualSense e Switch.", "Circolarità su misura: obiettivo 7–9% come i controller Sony nuovi.", "Reset delle calibrazioni su Switch, DualSense ed Edge."]}, {"rel": 1, "date": "2026-12-14", "title": "Prima pubblicazione", "items": ["Test di pulsanti, analogici, grilletti, vibrazione, giroscopio, touchpad, luci, audio e cavo.", "Calibrazione di DualShock 4, DualSense, Switch Pro e Joy-Con.", "Colori personalizzabili, uso offline e aggiornamenti automatici."]}];
 const Updates = {
   init() {
     const v = document.getElementById('appVer'); if (v) v.textContent = APP_VERSION;
+    this.renderNews();
     if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
     const hadController = !!navigator.serviceWorker.controller;
     let reloading = false;
@@ -2994,9 +3021,18 @@ const Updates = {
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => { }); });
     }).catch(e => console.warn('service worker', e));
   },
-  show(worker) {
+  newsHtml(list) {
+    return list.map(e => `<div class="news"><b>${esc(e.title)}</b> <span class="dim">${esc(new Date(e.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }))}</span><ul>${e.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('');
+  },
+  renderNews() { const n = document.getElementById('newsList'); if (n) n.innerHTML = this.newsHtml(CHANGELOG); },
+  async show(worker) {
     const bar = document.getElementById('updBar'); if (!bar) return;
     bar.classList.add('on');
+    try { // novità della versione nuova rispetto a quella aperta
+      const r = await fetch('changelog.json?t=' + Date.now(), { cache: 'no-store' });
+      const list = (await r.json()).filter(e => e.rel > APP_RELEASE);
+      if (list.length) { const box = document.getElementById('updNews'); box.innerHTML = this.newsHtml(list.slice(0, 3)); box.style.display = ''; }
+    } catch (e) { }
     document.getElementById('updGo').onclick = () => {
       if (Calib.dirty && !confirm('Hai una calibrazione non salvata. Aggiornando la pagina la perdi (il controller resta com’era prima). Aggiornare comunque?')) return;
       worker.postMessage('skipWaiting');
@@ -3005,5 +3041,89 @@ const Updates = {
   }
 };
 document.addEventListener('DOMContentLoaded', () => Updates.init());
+
+/* ============================ LOG DIAGNOSTICO ============================ */
+/* Registra ciò che passa tra browser e controller: pacchetti in ingresso, report in uscita,
+   feature report inviati e ricevuti, errori e passi dell'interfaccia. Il file serve a
+   correggere TotorTool su controller veri. */
+const Diag = {
+  on: false, ev: [], t0: 0, max: 120000, timer: null, trunc: false,
+  hex(d) {
+    if (d == null) return null;
+    const u = d instanceof DataView ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : d instanceof ArrayBuffer ? new Uint8Array(d) : ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : Uint8Array.from(d);
+    let s = ''; for (const b of u) s += (b < 16 ? '0' : '') + b.toString(16); return s;
+  },
+  log(type, id, data, note) {
+    if (!this.on) return;
+    if (this.ev.length >= this.max) { this.trunc = true; return; }
+    const e = [+(now() - this.t0).toFixed(2), type, id == null ? null : id, typeof data === 'string' ? data : this.hex(data)];
+    if (note) e.push(String(note).slice(0, 300));
+    this.ev.push(e);
+  },
+  ui(text) { if (this.on) this.log('ui', null, null, String(text).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()); },
+  wrapDevice(dev) {
+    if (!dev || dev.__totorWrapped) return; dev.__totorWrapped = true;
+    const wrap = (name, fn) => { if (typeof dev[name] === 'function') { const orig = dev[name].bind(dev); dev[name] = fn(orig); } };
+    wrap('sendReport', o => (id, d) => { this.log('out', id, d); return o(id, d).catch(e => { this.log('err', id, null, 'sendReport: ' + e.message); throw e; }); });
+    wrap('sendFeatureReport', o => (id, d) => { this.log('fset', id, d); return o(id, d).catch(e => { this.log('err', id, null, 'sendFeatureReport: ' + e.message); throw e; }); });
+    wrap('receiveFeatureReport', o => id => o(id).then(v => { this.log('fget', id, v); return v; }, e => { this.log('err', id, null, 'receiveFeatureReport: ' + e.message); throw e; }));
+  },
+  start() {
+    const sec = +$('#diagDur').value || 30;
+    this.ev = []; this.trunc = false; this.t0 = now(); this.on = true; this.sec = sec; this.started = new Date();
+    this.log('ui', null, null, 'inizio registrazione' + (App.drv ? ' · ' + App.drv.name + ' (' + App.drv.conn + ')' : ' · nessun controller collegato'));
+    $('#recChip').classList.add('on'); $('#diagStart').disabled = true; $('#diagStop').disabled = false;
+    $('#diagRes').innerHTML = '<span class="muted">Registrazione in corso: usa il controller e ripeti l’operazione che non funziona.</span>';
+    clearInterval(this.timer);
+    this.timer = setInterval(() => {
+      const el = (now() - this.t0) / 1000, left = Math.max(0, sec - el);
+      $('#recTime').textContent = Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0');
+      $('#diagProg').style.width = pct(Math.min(1, el / sec), 0);
+      $('#diagCount').textContent = this.ev.length + ' eventi';
+      if (left <= 0) this.stop();
+    }, 250);
+    toast('Registrazione del log avviata (' + sec + ' s).', 'info', 2500);
+  },
+  stop() {
+    if (!this.on) return;
+    this.log('ui', null, null, 'fine registrazione'); this.on = false; clearInterval(this.timer);
+    $('#recChip').classList.remove('on'); $('#diagStart').disabled = false; $('#diagStop').disabled = true; $('#diagProg').style.width = '100%';
+    const anon = $('#diagAnon').checked, file = this.build(anon);
+    const d = App.drv, name = `totortool-log-${(d ? d.model : 'nessun-controller').toLowerCase()}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
+    download(name, JSON.stringify(file), 'application/json');
+    const kb = Math.round(JSON.stringify(file).length / 1024);
+    $('#diagRes').innerHTML = verdictEl('ok', 'Log salvato') + ` <span class="muted">${esc(name)} · ${file.events.length} eventi · ${kb} KB${this.trunc ? ' · troncato al limite' : ''}${anon ? ' · MAC e seriale nascosti' : ''}</span>`;
+  },
+  secrets() {
+    const d = App.drv, out = []; if (!d) return out;
+    const hexOf = a => a.map(b => (b < 16 ? '0' : '') + b.toString(16)).join('');
+    if (d.mac) { const b = d.mac.split(':').map(x => parseInt(x, 16)); if (b.length === 6 && b.every(x => x >= 0)) { out.push(hexOf(b), hexOf(b.slice().reverse())); } }
+    if (d.serial) out.push(hexOf([...new TextEncoder().encode(d.serial)]));
+    return out.filter(s => s && s.length >= 8);
+  },
+  build(anon) {
+    const d = App.drv, sec = anon ? this.secrets() : [];
+    const mask = s => { if (typeof s !== 'string') return s; for (const x of sec) s = s.split(x).join('x'.repeat(x.length)); return s; };
+    const info = d ? d.info.map(([k, v]) => [k, anon && /^(MAC|Seriale)$/.test(k) ? 'nascosto' : v]) : [];
+    const hist = d && typeof Calib !== 'undefined' ? Calib.histFor(d).map(x => Object.assign({}, x, { dev: anon ? 'nascosto' : x.dev, fp: x.fp ? (anon ? 'presente' : x.fp) : null })) : [];
+    return {
+      tool: 'TotorTool', version: APP_VERSION, created: this.started.toISOString(), seconds: +((now() - this.t0) / 1000).toFixed(1), anonymized: anon, truncated: this.trunc,
+      browser: navigator.userAgent, page: location.protocol === 'file:' ? 'file locale' : location.origin + location.pathname,
+      device: d ? { name: d.name, model: d.model, family: d.family, connection: d.conn, hid: d.hid, vendorId: d.dev ? hx(d.dev.vendorId, 4) : null, productId: d.dev ? hx(d.dev.productId, 4) : null, genuine: d.genuine, caps: d.caps, info, lastCalibration: d.lastCal ? d.lastCal.state : null } : null,
+      results: Results.list().map(r => ({ area: r.area, test: r.name, esito: r.v, valore: r.value, dettagli: r.detail })),
+      calibrationHistory: hist,
+      legend: { in: 'report in ingresso [ms, tipo, id, byte]', out: 'report in uscita', fset: 'feature report inviato', fget: 'feature report ricevuto (il primo byte è l’id)', gp: 'stato Gamepad API (assi e tasti)', err: 'errore', ui: 'passo dell’interfaccia o messaggio mostrato' },
+      events: this.ev.map(e => e.length > 3 ? [e[0], e[1], e[2], mask(e[3]), mask(e[4])] : [e[0], e[1], e[2], mask(e[3])])
+    };
+  },
+  init() {
+    $('#diagStart').onclick = () => this.start();
+    $('#diagStop').onclick = () => this.stop();
+    $('#recChip').onclick = () => App.show('help');
+    window.addEventListener('error', e => this.log('err', null, null, 'pagina: ' + (e.message || e.type)));
+    window.addEventListener('unhandledrejection', e => this.log('err', null, null, 'promessa: ' + (e.reason && e.reason.message || e.reason)));
+  }
+};
+document.addEventListener('DOMContentLoaded', () => Diag.init());
 
 </script></body></html>

@@ -1,0 +1,33 @@
+[
+  {
+    "rel": 4, "date": "2026-12-14", "title": "Log diagnostico e novità",
+    "items": [
+      "Log diagnostico (pagina Aiuto): registra i dati scambiati con il controller in un file da condividere, con l’opzione per nascondere MAC e numero di serie.",
+      "Il banner di aggiornamento mostra cosa è cambiato.",
+      "Ogni aggiornamento viene provato in automatico con i controller simulati prima di andare online."
+    ]
+  },
+  {
+    "rel": 3, "date": "2026-12-14", "title": "DualSense Edge",
+    "items": [
+      "Calibrazione completa dell’Edge, salvata dentro i moduli stick (serve il ponticello sui moduli).",
+      "Lettura dei codici dei moduli stick."
+    ]
+  },
+  {
+    "rel": 2, "date": "2026-12-14", "title": "Calibrazione avanzata",
+    "items": [
+      "Data dell’ultima calibrazione, con verifica dei valori su DualSense e Switch.",
+      "Circolarità su misura: obiettivo 7–9% come i controller Sony nuovi.",
+      "Reset delle calibrazioni su Switch, DualSense ed Edge."
+    ]
+  },
+  {
+    "rel": 1, "date": "2026-12-14", "title": "Prima pubblicazione",
+    "items": [
+      "Test di pulsanti, analogici, grilletti, vibrazione, giroscopio, touchpad, luci, audio e cavo.",
+      "Calibrazione di DualShock 4, DualSense, Switch Pro e Joy-Con.",
+      "Colori personalizzabili, uso offline e aggiornamenti automatici."
+    ]
+  }
+]

@@ -36,7 +36,7 @@ const Calib = {
   atRest(f) { return this.slots().every(s => Math.hypot(f[s].x, f[s].y) < 0.25); },
 
   setBusy(b) { this.busy = b; $$('#calBody [data-calbtn]').forEach(x => x.disabled = b); const c = $('#calCancel'); if (c) c.style.display = b ? '' : 'none'; },
-  wiz(html) { const e = $('#calWiz'); if (e) e.innerHTML = html; },
+  wiz(html) { const e = $('#calWiz'); if (e) e.innerHTML = html; Diag.ui('calibrazione: ' + html.slice(0, 400)); },
 
   /* ---------- rendering ---------- */
   render() {
@@ -187,7 +187,7 @@ const Calib = {
   async runSafe(fn) {
     if (this.busy) return; this.setBusy(true); this.target = null;
     try { await fn(); }
-    catch (e) { if (e.message === 'annullato') this.wiz('<span class="warn">Procedura interrotta.</span> ' + (this.dirty ? 'Ci sono modifiche temporanee: salvale o premi “Annulla (riavvia)”.' : '')); else { console.error(e); this.wiz('<span class="fail">Errore: ' + esc(e.message) + '</span>'); toast('Errore: ' + esc(e.message), 'fail', 8000); } }
+    catch (e) { if (e.message === 'annullato') this.wiz('<span class="warn">Procedura interrotta.</span> ' + (this.dirty ? 'Ci sono modifiche temporanee: salvale o premi “Annulla (riavvia)”.' : '')); else { console.error(e); this.wiz('<span class="fail">Errore: ' + esc(e.message) + '</span><p class="dim">Se si ripete, registra un log diagnostico dalla pagina Aiuto e mandalo a chi sviluppa TotorTool.</p>'); toast('Errore: ' + esc(e.message), 'fail', 8000); } }
     finally { this.setBusy(false); this.target = null; this.onDraw = null; this.updDirty(); }
   },
   async save() {

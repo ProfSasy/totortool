@@ -2,6 +2,7 @@
 <header>
   <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-width="3"/><path d="M20 6v6M20 28v6M6 20h6M28 20h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".45"/><circle cx="24" cy="17" r="7" fill="currentColor"/><circle cx="24" cy="17" r="2.6" style="fill:var(--band)"/></svg><b>TotorTool</b></div>
   <div class="hdr-actions">
+    <button class="chip rec" id="recChip" title="Registrazione del log diagnostico in corso"><span class="dot"></span>REC <span id="recTime">0:30</span></button>
     <span class="chip" id="connChip"><span class="dot"></span><span id="connTxt">Nessun controller</span></span>
     <button class="btn pri" id="btnHid" title="DualShock 4, DualSense, Switch Pro, Joy-Con: accesso completo (calibrazione, giroscopio, luci...)">Connetti PlayStation / Nintendo</button>
     <select id="gpSelect" title="Qualsiasi controller visto dal browser (Xbox, generici...)"><option value="">Altri controller (Xbox, generici)…</option></select>
@@ -268,6 +269,14 @@
 <section class="panel" id="p-help">
   <h2>Aiuto</h2>
   <p class="sub">Compatibilità, problemi di connessione e cosa fa ogni funzione.</p>
+  <div class="card hl" id="diagCard"><div class="hd"><h4>Log diagnostico</h4><div class="r"><span class="dim" id="diagCount"></span></div></div>
+    <p class="muted" style="margin-top:0">Se qualcosa non funziona con il tuo controller, registra un log mentre ripeti l’operazione (collegamento, test o calibrazione). Il file contiene i dati grezzi scambiati con il controller: mandalo a chi sviluppa TotorTool.</p>
+    <div class="row"><label class="row">Durata <select id="diagDur"><option value="10">10 s</option><option value="30" selected>30 s</option><option value="60">60 s</option><option value="120">2 min</option></select></label>
+      <label class="toggle"><input type="checkbox" id="diagAnon" checked> Nascondi MAC e numero di serie</label>
+      <button class="btn pri" id="diagStart">Avvia registrazione</button><button class="btn" id="diagStop" disabled>Ferma e salva</button></div>
+    <div class="sp"></div><div class="prog"><i id="diagProg"></i></div><div class="sp"></div><div id="diagRes" class="muted">Nessuna registrazione.</div>
+  </div>
+  <div class="sp"></div>
   <div class="grid g2">
     <div class="card"><h4>Cosa si può fare con ogni controller</h4>
       <table><thead><tr><th>Controller</th><th>Test</th><th>Calibrazione</th></tr></thead><tbody>
@@ -294,6 +303,7 @@ KERNEL=="hidraw*", KERNELS=="*057E:*", MODE="0666"</pre>poi <code>sudo udevadm c
       <p class="muted">Sui controller Nintendo TotorTool scrive solo nell’area “calibrazione utente” (la stessa usata dalla console); quella di fabbrica non viene mai toccata e si può tornare a lei con un clic.</p>
       <div class="note w"><b>Attenzione</b>: calibrare uno stick consumato non lo ripara. Se il test “Ritorno al centro” o “Punti morti” dà esito negativo, il modulo va sostituito prima di calibrare.</div>
     </div>
+    <div class="card"><h4>Novità</h4><div id="newsList"></div></div>
     <div class="card"><h4>Crediti</h4><p class="muted">I comandi di calibrazione dei controller Sony derivano dal progetto open source DualShock Calibration GUI di the_al (licenza MIT). Il protocollo Nintendo è documentato dalla comunità (dekuNukem, Joy-Con reverse engineering). TotorTool non è affiliato a Sony, Nintendo o Microsoft. Usalo a tuo rischio.</p><p class="dim">Versione <span id="appVer"></span> · <a href="https://github.com/ProfSasy/totortool" target="_blank" rel="noopener">codice su GitHub</a></p></div>
   </div>
 </section>
@@ -308,4 +318,4 @@ KERNEL=="hidraw*", KERNELS=="*057E:*", MODE="0666"</pre>poi <code>sudo udevadm c
   <div class="row"><button class="btn sm" id="gPrev">Indietro</button><button class="btn sm" id="gSkip">Salta</button><button class="btn pri sm" id="gNext">Avanti</button><button class="btn sm danger" id="gStop" style="margin-left:auto">Esci</button></div>
 </div>
 <div class="toast-wrap" id="toasts"></div>
-<div class="updbar" id="updBar" role="status"><span>È disponibile una nuova versione di TotorTool.</span><button class="btn pri sm" id="updGo">Aggiorna ora</button><button class="btn sm" id="updLater">Più tardi</button></div>
+<div class="updbar" id="updBar" role="status"><div class="updhd"><b>È disponibile una nuova versione di TotorTool</b><button class="btn pri sm" id="updGo">Aggiorna ora</button><button class="btn sm" id="updLater">Più tardi</button></div><div id="updNews" style="display:none"></div></div>
