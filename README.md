@@ -1,0 +1,52 @@
+# TotorTool
+
+Collaudo e calibrazione dei controller direttamente dal browser.
+
+**Apri il tool → https://profsasy.github.io/totortool/**
+
+Funziona su Chrome ed Edge per PC (Windows, Linux, macOS). Dopo la prima apertura va anche senza internet e da Chrome si può installare come app.
+
+## Cosa fa
+
+| Controller | Test | Calibrazione |
+|---|---|---|
+| DualShock 4 (PS4) | pulsanti, analogici, grilletti, vibrazione, giroscopio, touchpad, barra luminosa, audio, cavo USB | centro, range, grilletti L2/R2 (beta) – permanente |
+| DualSense (PS5) | tutti i precedenti + grilletti adattivi, LED giocatore e microfono | centro, range, fine-tuning automatico – permanente |
+| DualSense Edge | tutti | non supportata |
+| Switch Pro / Joy-Con | pulsanti, analogici, vibrazione HD, giroscopio, LED | calibrazione utente in memoria, ripristinabile |
+| Xbox e generici | pulsanti, analogici, grilletti, vibrazione | analisi e zone morte consigliate |
+
+Test sugli analogici: drift a riposo, circolarità, ritorno al centro (isteresi), punti morti del potenziometro, zona morta consigliata. Alla fine il collaudo guidato produce un report da salvare o stampare.
+
+Sui controller Sony la calibrazione resta **temporanea** finché non premi “Salva in modo permanente”; “Annulla” riavvia il controller e ripristina lo stato precedente.
+
+## Linux
+
+Il browser deve poter leggere `/dev/hidraw*`. Crea `/etc/udev/rules.d/70-totortool.rules`:
+
+```
+KERNEL=="hidraw*", ATTRS{idVendor}=="054c", MODE="0666"
+KERNEL=="hidraw*", ATTRS{idVendor}=="057e", MODE="0666"
+KERNEL=="hidraw*", KERNELS=="*054C:*", MODE="0666"
+KERNEL=="hidraw*", KERNELS=="*057E:*", MODE="0666"
+```
+
+poi `sudo udevadm control --reload-rules && sudo udevadm trigger` e ricollega il controller.
+
+## Sviluppo
+
+Il codice è in `src/`. `python3 build.py` lo assembla in un unico `index.html` (con i font incorporati) e genera `sw.js` con un numero di versione nuovo. Basta fare commit e push: GitHub Pages pubblica la nuova versione e chi ha il sito aperto vede il banner “È disponibile una nuova versione”.
+
+```
+src/        sorgenti (stile, pagina, driver dei controller, test, calibrazione, report, aggiornamenti)
+fonts/      font usati (con licenze)
+build.py    genera index.html e sw.js
+```
+
+## Crediti
+
+- I comandi di calibrazione dei controller Sony derivano da [DualShock Calibration GUI](https://github.com/dualshock-tools/dualshock-tools.github.io) e [ds4-tools](https://github.com/dualshock-tools/ds4-tools) di the_al (licenza MIT).
+- Il protocollo Nintendo è documentato dalla comunità ([dekuNukem/Nintendo_Switch_Reverse_Engineering](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering)).
+- Font: [Barlow Semi Condensed](https://github.com/jpt/barlow) e [DSEG](https://github.com/keshikan/DSEG), entrambi con licenza SIL Open Font License 1.1 (vedi `fonts/`).
+
+TotorTool non è affiliato a Sony, Nintendo o Microsoft. Si usa a proprio rischio.

@@ -1,0 +1,16 @@
+{
+  "name": "TotorTool",
+  "short_name": "TotorTool",
+  "description": "Test e calibrazione controller da browser",
+  "lang": "it",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#221F2B",
+  "theme_color": "#5B2FD0",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

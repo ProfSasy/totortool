@@ -1,0 +1,311 @@
+<div class="bgfx" aria-hidden="true"><div class="grid"></div><i class="b1"></i><i class="b2"></i><i class="b3"></i><div class="wave w3"></div><div class="wave w1"></div><div class="wave w2"></div></div>
+<header>
+  <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-width="3"/><path d="M20 6v6M20 28v6M6 20h6M28 20h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".45"/><circle cx="24" cy="17" r="7" fill="currentColor"/><circle cx="24" cy="17" r="2.6" style="fill:var(--band)"/></svg><b>TotorTool</b></div>
+  <div class="hdr-actions">
+    <span class="chip" id="connChip"><span class="dot"></span><span id="connTxt">Nessun controller</span></span>
+    <button class="btn pri" id="btnHid" title="DualShock 4, DualSense, Switch Pro, Joy-Con: accesso completo (calibrazione, giroscopio, luci...)">Connetti PlayStation / Nintendo</button>
+    <select id="gpSelect" title="Qualsiasi controller visto dal browser (Xbox, generici...)"><option value="">Altri controller (Xbox, generici)…</option></select>
+    <button class="btn" id="btnDisc" disabled>Disconnetti</button>
+  </div>
+</header>
+<div class="layout">
+<aside>
+  <div class="devcard" id="devcard">
+    <h3 id="devName">Nessun controller</h3>
+    <div class="muted" id="devSub" style="font-size:12.5px">Collega il controller e premi “Connetti”.</div>
+    <div class="sp"></div>
+    <dl class="kv" id="devKv"></dl>
+  </div>
+  <nav id="nav">
+    <button data-p="home" class="act"><span class="ic">◉</span>Panoramica</button>
+    <button data-p="buttons"><span class="ic">▣</span>Pulsanti<span class="st" id="st-buttons"></span></button>
+    <button data-p="sticks"><span class="ic">◎</span>Analogici<span class="st" id="st-sticks"></span></button>
+    <button data-p="triggers"><span class="ic">◢</span>Grilletti<span class="st" id="st-triggers"></span></button>
+    <button data-p="rumble"><span class="ic">≋</span>Vibrazione<span class="st" id="st-rumble"></span></button>
+    <button data-p="imu"><span class="ic">⟲</span>Giroscopio<span class="st" id="st-imu"></span></button>
+    <button data-p="touch"><span class="ic">▭</span>Touchpad<span class="st" id="st-touch"></span></button>
+    <button data-p="lights"><span class="ic">✦</span>Luci e audio<span class="st" id="st-lights"></span></button>
+    <button data-p="link"><span class="ic">⇄</span>Connessione<span class="st" id="st-link"></span></button>
+    <button data-p="calib"><span class="ic">⌖</span>Calibrazione</button>
+    <button data-p="report"><span class="ic">✔</span>Report collaudo</button>
+    <button data-p="settings"><span class="ic">⚙</span>Impostazioni</button>
+    <button data-p="help"><span class="ic">?</span>Aiuto</button>
+  </nav>
+  <div class="note" style="font-size:12px">Usa <b>Chrome</b> o <b>Edge</b> su PC. Per calibrare: cavo <b>USB</b>.</div>
+</aside>
+
+<main>
+<!-- PANORAMICA -->
+<section class="panel act" id="p-home">
+  <h2>Panoramica</h2>
+  <p class="sub">Tutti i segnali del controller in tempo reale. Il collaudo guidato ti porta in ogni test, uno dopo l’altro, e alla fine prepara il report.</p>
+  <div id="homeEmpty" class="hero">
+    <div class="lcdbox xl"><div class="lcdcap"><span>ingresso</span><span class="blink">●</span></div><span class="lcdn"><span class="g">88.88</span><span class="v">--.--</span></span><div class="lcdcap"><span>nessun segnale</span><span>Hz</span></div></div>
+    <div>
+      <h3>Collega il controller da provare</h3>
+      <ol>
+        <li><b>PlayStation e Nintendo</b>: collega il cavo USB e premi <b>Connetti PlayStation / Nintendo</b>. Hai accesso a tutti i test e alla calibrazione.</li>
+        <li><b>Xbox e altri</b>: collegalo, premi un tasto sul controller e sceglilo dal menu <b>Altri controller</b>.</li>
+      </ol>
+      <div class="row"><button class="btn pri" onclick="document.getElementById('btnHid').click()">Connetti PlayStation / Nintendo</button><button class="btn" onclick="App.show('help')">Il controller non compare</button></div>
+    </div>
+  </div>
+  <div id="homeLive" style="display:none">
+    <div class="row" style="margin-bottom:14px"><button class="btn pri" id="btnWizard">Avvia collaudo guidato</button><span class="muted">Circa 5 minuti. Puoi saltare i passi che non ti servono.</span></div>
+    <div class="grid g3">
+      <div class="card"><div class="hd"><h4>Analogico sinistro</h4><span class="r mono dim" id="hLtxt"></span></div><div class="stickwrap"><canvas id="hL" width="240" height="240"></canvas></div></div>
+      <div class="card"><div class="hd"><h4>Analogico destro</h4><span class="r mono dim" id="hRtxt"></span></div><div class="stickwrap"><canvas id="hR" width="240" height="240"></canvas></div></div>
+      <div class="card"><h4>Grilletti</h4>
+        <div class="row" style="justify-content:space-around;margin-top:16px">
+          <div class="stickwrap"><div class="bar v"><i id="hTL"></i></div><div class="lcdbox" id="hTLv" style="min-width:86px">0</div><b>L2 / LT / ZL</b></div>
+          <div class="stickwrap"><div class="bar v"><i id="hTR"></i></div><div class="lcdbox" id="hTRv" style="min-width:86px">0</div><b>R2 / RT / ZR</b></div>
+        </div>
+      </div>
+    </div>
+    <div class="sp"></div>
+    <div class="card"><div class="hd"><h4>Pulsanti</h4><span class="r dim">si illuminano quando premuti</span></div><div class="btns" id="hBtns"></div></div>
+    <div class="sp"></div>
+    <div class="grid g3">
+      <div class="card"><h4>Giroscopio e accelerometro</h4><div id="hImu" class="stats"><span class="muted">Non disponibile con questo controller.</span></div></div>
+      <div class="card"><h4>Batteria</h4><div id="hBat" class="lcdbox big">—</div><div class="dim" id="hBatS" style="font-size:14px;margin-top:8px">&nbsp;</div></div>
+      <div class="card"><h4>Frequenza dati</h4><div id="hHz" class="lcdbox big">—</div><div class="dim" style="font-size:14px;margin-top:8px">pacchetti al secondo ricevuti dal controller</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- PULSANTI -->
+<section class="panel" id="p-buttons">
+  <h2>Pulsanti</h2>
+  <p class="sub">Premi ogni pulsante almeno una volta. TotorTool rileva anche i <b>rimbalzi</b> (il contatto si apre e chiude da solo in pochi millisecondi): è il segno tipico di gommini conduttivi consumati, membrane sporche o saldature fredde.</p>
+  <div class="card">
+    <div class="hd"><h4>Mappa pulsanti</h4><span id="btnProg" class="verdict none"><i></i>0 / 0</span><div class="r"><button class="btn sm" id="btnReset">Azzera</button></div></div>
+    <div class="btns" id="bBtns"></div>
+  </div>
+  <div class="sp"></div>
+  <div class="grid g2">
+    <div class="card"><h4>Dettaglio per pulsante</h4><div style="max-height:360px;overflow:auto"><table id="btnTable"><thead><tr><th>Pulsante</th><th>Pressioni</th><th>Rimbalzi</th><th>Pressione più breve</th></tr></thead><tbody></tbody></table></div></div>
+    <div class="card"><h4>Come leggere i risultati</h4>
+      <div class="note g"><b>Rimbalzi = 0</b>: contatto pulito.</div><div class="sp"></div>
+      <div class="note w"><b>Pressione più breve sotto 15 ms</b> o <b>rimbalzi</b>: il tasto “sfarfalla”. Pulisci la membrana con alcool isopropilico o sostituisci il gommino conduttivo.</div><div class="sp"></div>
+      <div class="note">Un tasto che non si accende mai: controlla la pista sul circuito o il flat del tastierino (su PS5 i tasti L1/R1 e le frecce sono su flat separati).</div>
+      <div class="sp"></div>
+      <label class="row"><input type="checkbox" id="chatterStrict"> Modalità severa (soglia rimbalzo 40 ms invece di 25 ms)</label>
+    </div>
+  </div>
+</section>
+
+<!-- ANALOGICI -->
+<section class="panel" id="p-sticks">
+  <h2>Analogici</h2>
+  <p class="sub">Qui misuri tutto quello che conta su uno stick: <b>drift</b>, <b>circolarità</b>, <b>ritorno al centro</b>, <b>punti morti</b> del potenziometro e la <b>zona morta</b> consigliata.</p>
+  <div class="grid g2">
+    <div class="card" id="cardL">
+      <div class="hd"><h4>Sinistro</h4><span class="verdict none" id="vL"><i></i>Da testare</span><div class="r"><div class="seg" data-zoom="L"><button class="act" data-z="1">1x</button><button data-z="10">Centro 10x</button></div></div></div>
+      <div class="stickwrap"><canvas id="sL" width="380" height="380"></canvas><div class="stats" id="statsL"></div></div>
+    </div>
+    <div class="card" id="cardR">
+      <div class="hd"><h4>Destro</h4><span class="verdict none" id="vR"><i></i>Da testare</span><div class="r"><div class="seg" data-zoom="R"><button class="act" data-z="1">1x</button><button data-z="10">Centro 10x</button></div></div></div>
+      <div class="stickwrap"><canvas id="sR" width="380" height="380"></canvas><div class="stats" id="statsR"></div></div>
+    </div>
+  </div>
+  <div class="sp"></div>
+  <div class="card hl">
+    <div class="hd"><h4>Test</h4><div class="r"><button class="btn sm" id="stClear">Azzera circolarità</button></div></div>
+    <div class="grid g4">
+      <button class="btn stest" data-stest="rest"><b>1 · Drift a riposo</b><span>5 s senza toccare: offset, rumore e deriva.</span></button>
+      <button class="btn stest" data-stest="circ"><b>2 · Circolarità</b><span>Ruota piano al bordo, 3 giri per verso.</span></button>
+      <button class="btn stest" data-stest="snap"><b>3 · Ritorno al centro</b><span>Spingi e rilascia in 8 direzioni.</span></button>
+      <button class="btn stest" data-stest="smooth"><b>4 · Punti morti</b><span>Movimenti lenti: salti e buchi della pista.</span></button>
+    </div>
+    <div id="stestBox" style="margin-top:12px"></div>
+  </div>
+  <div class="sp"></div>
+  <div class="grid g2">
+    <div class="card"><h4>Zona morta consigliata</h4><div id="dzBox" class="muted">Esegui i test 1 e 3 per calcolarla.</div></div>
+    <div class="card"><h4>Legenda grafico</h4>
+      <div class="legend"><span><i style="background:#45D17D"></i>bordo corretto</span><span><i style="background:#FFB020"></i>scostamento medio</span><span><i style="background:#FF5A4E"></i>scostamento forte</span><span><i style="background:var(--anom);border-radius:0;transform:rotate(45deg) scale(.8)"></i>anomalia (punto morto o salto)</span><span><i style="background:var(--restpt)"></i>punti di riposo</span></div>
+      <p class="dim" style="font-size:12px;margin-bottom:0">Il cerchio tratteggiato è il cerchio ideale (raggio 1). Errore di circolarità: scarto quadratico medio del bordo rispetto al cerchio. I DualShock/DualSense originali escono di fabbrica intorno al 10%: valori troppo vicini allo 0% possono rendere la mira rigida in alcuni giochi.</p>
+    </div>
+  </div>
+</section>
+
+<!-- GRILLETTI -->
+<section class="panel" id="p-triggers">
+  <h2>Grilletti</h2>
+  <p class="sub">Premi <b>lentamente</b> ogni grilletto fino in fondo 2–3 volte. Si controlla corsa completa, ritorno a zero, salti di valore (sensore sporco o magnete spostato) e coerenza tra lettura analogica e digitale.</p>
+  <div class="grid g2">
+    <div class="card"><div class="hd"><h4>Sinistro</h4><span class="verdict none" id="vTL"><i></i>Da testare</span><div class="r"><button class="btn sm" data-treset="L">Azzera</button></div></div><canvas id="tL" width="520" height="170"></canvas><div class="stats" id="tstatsL"></div></div>
+    <div class="card"><div class="hd"><h4>Destro</h4><span class="verdict none" id="vTR"><i></i>Da testare</span><div class="r"><button class="btn sm" data-treset="R">Azzera</button></div></div><canvas id="tR" width="520" height="170"></canvas><div class="stats" id="tstatsR"></div></div>
+  </div>
+  <div class="sp"></div>
+  <div class="note">Il grafico in alto mostra la <b>copertura</b>: ogni colonna è un valore della corsa (0–255). Colonne vuote durante una pressione lenta = valori saltati. La traccia in basso è la storia degli ultimi secondi.</div>
+</section>
+
+<!-- VIBRAZIONE -->
+<section class="panel" id="p-rumble">
+  <h2>Vibrazione e grilletti adattivi</h2>
+  <p class="sub">Prova i due motori separatamente: dopo una riparazione capita spesso che uno dei due sia scollegato o che i fili siano invertiti.</p>
+  <div id="rumbleNA" class="note w" style="display:none">Questo controller non espone la vibrazione al browser.</div>
+  <div class="grid g2" id="rumbleUI">
+    <div class="card"><h4>Motori</h4>
+      <div class="row"><span style="width:150px">Sinistro (pesante)</span><input type="range" id="rmL" min="0" max="255" value="0" style="flex:1"><span class="mono" id="rmLv">0</span></div>
+      <div class="row"><span style="width:150px">Destro (leggero)</span><input type="range" id="rmR" min="0" max="255" value="0" style="flex:1"><span class="mono" id="rmRv">0</span></div>
+      <div class="sp"></div>
+      <div class="row"><button class="btn" data-rm="L">Solo sinistro 1 s</button><button class="btn" data-rm="R">Solo destro 1 s</button><button class="btn" data-rm="B">Entrambi 1 s</button><button class="btn" data-rm="sweep">Rampa 0→max</button><button class="btn danger" data-rm="stop">Stop</button></div>
+      <div class="sp"></div>
+      <h4>Esito (lo valuti tu)</h4>
+      <div class="row"><span style="width:150px">Motore sinistro</span><button class="btn sm okb" data-rmv="L:ok">Funziona</button><button class="btn sm" data-rmv="L:warn">Debole / rumoroso</button><button class="btn sm danger" data-rmv="L:fail">Non va</button></div>
+      <div class="row" style="margin-top:6px"><span style="width:150px">Motore destro</span><button class="btn sm okb" data-rmv="R:ok">Funziona</button><button class="btn sm" data-rmv="R:warn">Debole / rumoroso</button><button class="btn sm danger" data-rmv="R:fail">Non va</button></div>
+    </div>
+    <div class="card" id="trigRumbleCard"><h4 id="trCardTitle">Grilletti</h4><div id="trigFx"></div></div>
+  </div>
+</section>
+
+<!-- IMU -->
+<section class="panel" id="p-imu">
+  <h2>Giroscopio e accelerometro</h2>
+  <p class="sub">Appoggia il controller su un tavolo e premi “Test a riposo”: un giroscopio sano a riposo legge quasi zero e l’accelerometro misura circa 1 g (la gravità).</p>
+  <div id="imuNA" class="note w" style="display:none">Sensori di movimento non disponibili con questo controller/modalità (servono DualShock 4, DualSense o Switch collegati con “Connetti PlayStation / Nintendo”).</div>
+  <div id="imuUI">
+    <div class="card"><div class="hd"><h4>Segnali dal vivo</h4><div class="r"><button class="btn pri sm" id="imuRest">Test a riposo (4 s)</button><span class="verdict none" id="vImu"><i></i>Da testare</span></div></div>
+      <canvas id="imuC" width="1100" height="260" style="width:100%"></canvas>
+      <div class="stats" id="imuStats" style="margin-top:10px"></div>
+    </div>
+    <div class="sp"></div>
+    <div class="card"><h4>Prova di movimento</h4><p class="muted" style="margin-top:0">Inclina il controller in tutte le direzioni: il cubo deve seguirlo senza scatti. Un asse “morto” resta fermo.</p><canvas id="imuCube" width="300" height="220"></canvas></div>
+  </div>
+</section>
+
+<!-- TOUCHPAD -->
+<section class="panel" id="p-touch">
+  <h2>Touchpad</h2>
+  <p class="sub">Strofina il dito su tutta la superficie: le celle si colorano quando vengono toccate. Le celle che restano vuote sono zone che non leggono. Prova anche con due dita.</p>
+  <div id="touchNA" class="note w" style="display:none">Touchpad disponibile solo su DualShock 4 e DualSense collegati in modalità completa.</div>
+  <div class="card" id="touchUI"><div class="hd"><h4>Superficie</h4><span class="verdict none" id="vTouch"><i></i>Da testare</span><div class="r"><button class="btn sm" id="touchReset">Azzera</button></div></div>
+    <canvas id="touchC" width="960" height="470" style="width:100%"></canvas>
+    <div class="stats" id="touchStats" style="margin-top:10px"></div>
+  </div>
+</section>
+
+<!-- LUCI E AUDIO -->
+<section class="panel" id="p-lights">
+  <h2>Luci e audio</h2>
+  <p class="sub">Controlla LED della barra luminosa, indicatori giocatore, LED del microfono, jack cuffie, altoparlante e microfono.</p>
+  <div class="grid g2">
+    <div class="card" id="lightCard"><h4>Luci</h4><div id="lightUI" class="muted">Non disponibile per questo controller.</div></div>
+    <div class="card"><h4>Audio</h4>
+      <p class="muted" style="margin-top:0">DualShock 4 e DualSense via USB compaiono come scheda audio. Il browser deve poter vedere i nomi dei dispositivi audio: ti verrà chiesto il permesso al microfono.</p>
+      <div class="row"><button class="btn" id="audScan">Cerca dispositivi audio</button></div>
+      <div class="sp"></div>
+      <div class="row"><span style="width:90px">Uscita</span><select id="audOut" style="flex:1"></select><button class="btn sm" id="audTone">Suona tono</button></div>
+      <div class="sp"></div>
+      <div class="row"><span style="width:90px">Microfono</span><select id="audIn" style="flex:1"></select><button class="btn sm" id="audMic">Ascolta</button></div>
+      <div class="sp"></div>
+      <div class="bar"><i id="micLvl"></i></div>
+      <div class="sp"></div>
+      <h4>Esito</h4>
+      <div class="row"><span style="width:110px">Cuffie/altop.</span><button class="btn sm okb" data-aud="out:ok">Si sente</button><button class="btn sm danger" data-aud="out:fail">Non si sente</button></div>
+      <div class="row" style="margin-top:6px"><span style="width:110px">Microfono</span><button class="btn sm okb" data-aud="mic:ok">Il livello si muove</button><button class="btn sm danger" data-aud="mic:fail">Nessun segnale</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- CONNESSIONE -->
+<section class="panel" id="p-link">
+  <h2>Connessione e porta USB</h2>
+  <p class="sub">Misura la frequenza di aggiornamento e la stabilità del collegamento. Il <b>test cavo</b> è utile dopo aver sostituito la porta USB: muovi il connettore mentre il test gira e vedi se si perdono dati.</p>
+  <div class="grid g2">
+    <div class="card"><div class="hd"><h4>Frequenza (report/s)</h4><span class="verdict none" id="vLink"><i></i>Da testare</span></div><canvas id="linkC" width="540" height="200" style="width:100%"></canvas><div class="stats" id="linkStats" style="margin-top:10px"></div></div>
+    <div class="card hl"><h4>Test cavo e connettore</h4>
+      <p class="muted" style="margin-top:0">Durante il test muovi delicatamente il cavo in tutte le direzioni vicino al controller. Un connettore sano non perde nemmeno un pacchetto.</p>
+      <div class="row"><label>Durata</label><select id="cabDur"><option value="15">15 s</option><option value="30" selected>30 s</option><option value="60">60 s</option></select><button class="btn pri" id="cabStart">Avvia test cavo</button></div>
+      <div class="sp"></div><div class="prog"><i id="cabProg"></i></div><div class="sp"></div>
+      <div id="cabRes" class="muted">—</div>
+    </div>
+  </div>
+</section>
+
+<!-- CALIBRAZIONE -->
+<section class="panel" id="p-calib">
+  <h2>Calibrazione</h2>
+  <p class="sub" id="calSub">Collega un controller.</p>
+  <div id="calBody"></div>
+</section>
+
+<!-- REPORT -->
+<section class="panel" id="p-report">
+  <h2>Report collaudo</h2>
+  <p class="sub">Riepilogo di tutti i test eseguiti su questo controller. Puoi salvarlo o stamparlo da consegnare insieme al controller riparato.</p>
+  <div class="grid g3">
+    <div class="card"><h4>Esito generale</h4><div class="lcdbox big score" id="repScore">—</div><div class="sp"></div><div id="repVerdict"></div><div class="dim" id="repCount" style="margin-top:6px"></div></div>
+    <div class="card"><h4>Controller</h4><dl class="kv" id="repDev"></dl></div>
+    <div class="card noprint"><h4>Azioni</h4><div class="row"><button class="btn pri" id="repWizard">Collaudo guidato</button><button class="btn" id="repTxt">Salva .txt</button><button class="btn" id="repJson">Salva .json</button><button class="btn" id="repPrint">Stampa / PDF</button><button class="btn danger" id="repClear">Azzera</button></div></div>
+  </div>
+  <div class="sp"></div>
+  <div class="card"><table id="repTable"><thead><tr><th>Area</th><th>Test</th><th>Esito</th><th>Valore</th><th>Dettagli</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<!-- IMPOSTAZIONI -->
+<section class="panel" id="p-settings">
+  <h2>Impostazioni</h2>
+  <p class="sub">Scegli il colore dell’interfaccia. Barra in alto, pulsanti, display e grafici si adattano da soli. Le scelte restano salvate in questo browser.</p>
+  <div class="grid g2">
+    <div class="card"><h4>Colore principale</h4>
+      <div class="swatches lbl" id="swatches"></div>
+      <div class="row"><label class="row">Colore personalizzato <input type="color" id="accCustom"></label><button class="btn" id="accReset">Torna al viola</button></div>
+    </div>
+    <div class="card"><h4>Sfondo</h4>
+      <label class="toggle"><input type="checkbox" id="bgOn" checked> Mostra lo sfondo decorativo</label><div class="sp"></div>
+      <label class="toggle"><input type="checkbox" id="bgAnim" checked> Anima lo sfondo</label>
+      <p class="dim" style="font-size:14px">L’animazione usa solo CSS e non rallenta la lettura del controller. Se nel sistema hai attivato “riduci animazioni”, resta comunque ferma.</p>
+      <div class="sp"></div><h4>Anteprima</h4>
+      <div class="row"><div class="lcdbox big" style="min-width:150px" id="prevLcd"></div><button class="btn pri">Pulsante</button><span class="verdict ok"><i></i>OK</span><div class="bt down" style="width:70px">✕</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- AIUTO -->
+<section class="panel" id="p-help">
+  <h2>Aiuto</h2>
+  <p class="sub">Compatibilità, problemi di connessione e cosa fa ogni funzione.</p>
+  <div class="grid g2">
+    <div class="card"><h4>Cosa si può fare con ogni controller</h4>
+      <table><thead><tr><th>Controller</th><th>Test</th><th>Calibrazione</th></tr></thead><tbody>
+        <tr><td>DualShock 4 (PS4)</td><td>Tutti, anche giroscopio, touchpad, luce</td><td>Centro, range, grilletti (beta) – permanente</td></tr>
+        <tr><td>DualSense (PS5)</td><td>Tutti + grilletti adattivi, LED</td><td>Centro, range, fine-tuning automatico – permanente</td></tr>
+        <tr><td>DualSense Edge</td><td>Tutti</td><td>Non supportata (profili interni diversi)</td></tr>
+        <tr><td>Switch Pro / Joy-Con</td><td>Tutti, giroscopio, vibrazione HD, LED</td><td>Calibrazione utente scritta in memoria – ripristinabile</td></tr>
+        <tr><td>Xbox e altri</td><td>Pulsanti, analogici, grilletti, vibrazione</td><td>Solo analisi + zone morte consigliate</td></tr>
+      </tbody></table>
+    </div>
+    <div class="card"><h4>Il controller non compare?</h4>
+      <div class="note"><b>Browser</b>: serve Chrome o Edge aggiornato (WebHID). Firefox e Safari non funzionano.</div><div class="sp"></div>
+      <div class="note"><b>Sito ufficiale</b>: usa sempre <a href="https://profsasy.github.io/totortool/" target="_blank" rel="noopener">profsasy.github.io/totortool</a>, così hai l’ultima versione. Dopo la prima visita funziona anche senza internet e da Chrome puoi installarlo come app (icona nella barra degli indirizzi).</div><div class="sp"></div>
+      <div class="note"><b>Linux</b>: il browser deve poter leggere <code>/dev/hidraw*</code>. Crea <code>/etc/udev/rules.d/70-totortool.rules</code> con:<pre>KERNEL=="hidraw*", ATTRS{idVendor}=="054c", MODE="0666"
+KERNEL=="hidraw*", ATTRS{idVendor}=="057e", MODE="0666"
+KERNEL=="hidraw*", KERNELS=="*054C:*", MODE="0666"
+KERNEL=="hidraw*", KERNELS=="*057E:*", MODE="0666"</pre>poi <code>sudo udevadm control --reload-rules && sudo udevadm trigger</code> e ricollega il controller.</div><div class="sp"></div>
+      <div class="note"><b>Windows</b>: chiudi Steam, DS4Windows, DSX o altri programmi che “catturano” il controller. Xbox via USB si vede solo dal menu “Altri controller”.</div><div class="sp"></div>
+      <div class="note"><b>Xbox / generici</b>: dopo averli collegati <b>premi un tasto</b>, altrimenti il browser non li mostra.</div>
+    </div>
+    <div class="card"><h4>Calibrazione: come funziona la sicurezza</h4>
+      <p class="muted">Sui controller Sony la calibrazione viene prima scritta in modo <b>temporaneo</b>: puoi verificarla con i test. Solo premendo <b>Salva in modo permanente</b> viene memorizzata. Se il risultato non ti piace, <b>Annulla (riavvia)</b> riporta il controller allo stato precedente.</p>
+      <p class="muted">Sul DualSense i valori del fine-tuning vengono salvati come backup prima di ogni modifica, e puoi riscriverli quando vuoi.</p>
+      <p class="muted">Sui controller Nintendo TotorTool scrive solo nell’area “calibrazione utente” (la stessa usata dalla console); quella di fabbrica non viene mai toccata e si può tornare a lei con un clic.</p>
+      <div class="note w"><b>Attenzione</b>: calibrare uno stick consumato non lo ripara. Se il test “Ritorno al centro” o “Punti morti” dà esito negativo, il modulo va sostituito prima di calibrare.</div>
+    </div>
+    <div class="card"><h4>Crediti</h4><p class="muted">I comandi di calibrazione dei controller Sony derivano dal progetto open source DualShock Calibration GUI di the_al (licenza MIT). Il protocollo Nintendo è documentato dalla comunità (dekuNukem, Joy-Con reverse engineering). TotorTool non è affiliato a Sony, Nintendo o Microsoft. Usalo a tuo rischio.</p><p class="dim">Versione <span id="appVer"></span> · <a href="https://github.com/ProfSasy/totortool" target="_blank" rel="noopener">codice su GitHub</a></p></div>
+  </div>
+</section>
+</main>
+</div>
+
+<div class="guide" id="guide">
+  <div class="step" id="gStep">Passo 1 di 10</div>
+  <h3 id="gTitle">—</h3>
+  <p id="gText">—</p>
+  <div class="prog" style="margin-bottom:10px"><i id="gProg"></i></div>
+  <div class="row"><button class="btn sm" id="gPrev">Indietro</button><button class="btn sm" id="gSkip">Salta</button><button class="btn pri sm" id="gNext">Avanti</button><button class="btn sm danger" id="gStop" style="margin-left:auto">Esci</button></div>
+</div>
+<div class="toast-wrap" id="toasts"></div>
+<div class="updbar" id="updBar" role="status"><span>È disponibile una nuova versione di TotorTool.</span><button class="btn pri sm" id="updGo">Aggiorna ora</button><button class="btn sm" id="updLater">Più tardi</button></div>
