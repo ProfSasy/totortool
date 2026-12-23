@@ -114,6 +114,19 @@ async def rest(pg):
     await pg.evaluate("__sim.script=null;__sim.L={x:0,y:0};__sim.R={x:0,y:0}")
 
 
+async def save_checked(pg, timeout=20):
+    """Salva in modo permanente superando il controllo degli stick (riposo + un giro)."""
+    await rest(pg)
+    await pg.click('#calSave')
+    await wait_text(pg, '#calWiz', ['Ora ruota'], timeout, 0.2)
+    await pg.evaluate("__sim.rotate(2500,1)")
+    await wait_js(pg, "!Calib.busy", timeout)
+    await rest(pg)
+
+
+UNLOCK = "__sim.log.some(l=>l[0]=='set'&&l[1]==0xa0&&l[2][0]==10&&l[2][1]==2)"  # sblocco memoria = salvataggio permanente
+
+
 def pct(s):
     """'7.9%' -> 7.9"""
     return float(s.strip().rstrip('%'))
@@ -173,12 +186,13 @@ async def sc_ds4_calib(b):
     await ev("__sim.rotate(6000,2)")
     t = await wait_text(pg, '#calWiz', ['completato', 'Errore'], 30)
     check('completato' in t, 'range completato')
-    await pg.click('#calSave'); await pg.wait_for_timeout(1200)
+    await save_checked(pg)
     check(await ev("__sim.nv")==1 and await ev("__sim.log.some(l=>l[0]=='set'&&l[1]==0xa0&&l[2][1]==2)"), 'salvataggio permanente (sblocco e blocco memoria)')
     check('/' in await ev("App.drv.info.find(r=>r[0]=='Ultima calibrazione')[1]"), 'data dell’ultima calibrazione registrata')
-    # grilletti (beta)
+    # grilletti: sospesi nell'interfaccia, ma la sequenza dei comandi resta verificata
+    check(await ev("!document.getElementById('calTrig') && document.getElementById('cardTrig').innerText.includes('sospesa')"), 'calibrazione grilletti DS4 non avviabile')
     await ev("__sim.log=[]")
-    await pg.click('#calTrig'); await pg.wait_for_timeout(500)
+    await ev("void Calib.runSafe(()=>Calib.ds4Trig())"); await pg.wait_for_timeout(500)
     for side in ('l2', 'r2'):
         for v in (0, 130, 255):
             await ev(f"__sim.{side}={v}"); await pg.wait_for_timeout(1300)
@@ -187,6 +201,79 @@ async def sc_ds4_calib(b):
     seq = await ev("JSON.stringify(__sim.log.filter(l=>l[0]=='set'&&l[1]==0x90).map(l=>l[2].slice(0,4)))")
     exp = [[1,3,0,3],[3,3,1,1],[3,3,1,1],[3,3,2,1],[3,3,2,1],[3,3,3,1],[3,3,3,1],[3,3,1,2],[3,3,1,2],[3,3,2,2],[3,3,2,2],[3,3,3,2],[3,3,3,2],[2,3,0,3]]
     check(json.loads(seq) == exp, 'comandi della calibrazione grilletti identici a ds4-tools')
+    return pg
+
+
+BROKEN = "\n__sim.offL={x:0.02,y:0.03};__sim.offR={x:-0.03,y:0.02};for(const s of ['L','R'])__sim.scale[s]={xp:5000,xn:5000,yp:5000,yn:5000};"
+
+
+async def sc_ds4_guard(b):
+    """Salvataggio bloccato se gli stick sono rovinati o se una procedura è rimasta a metà."""
+    # come nel guasto vero: ogni asse vale solo 0 o 255
+    pg = await page_for(b, 'ds4', BROKEN)
+    await connect(pg, 'ds4'); ev = pg.evaluate
+    await pg.click('[data-p=calib]'); await pg.wait_for_timeout(300)
+    await pg.click('#calCenter')
+    await wait_js(pg, "!!document.getElementById('stuckHint')", 12)
+    check('Riparazione stick bloccati' in await text(pg, '#stuckHint'), 'stick bloccati: il centro avvisa invece di aspettare per sempre')
+    await pg.click('#calCancel'); await wait_js(pg, "!Calib.busy", 5)
+    check(await ev("Calib.openStep()") is None, 'interrotto prima di iniziare: nessuna procedura aperta')
+    await ev("__sim.log=[]"); await pg.click('#calSave')
+    t = await wait_text(pg, '#calWiz', ['Non ho salvato'], 15)
+    check('a riposo non è al centro' in t and not await ev(UNLOCK), 'stick bloccati: salvataggio rifiutato, memoria mai sbloccata')
+    # a riposo sembrano centrati, ma girandoli saltano da un estremo all'altro
+    await ev("__sim.noise=0;__sim.offL={x:0,y:0};__sim.offR={x:0,y:0}")
+    await pg.click('#calSave'); await wait_text(pg, '#calWiz', ['Ora ruota'], 10, 0.2); await ev("__sim.rotate(12000,6)")
+    t = await wait_text(pg, '#calWiz', ['Non ho salvato'], 45)
+    check('valori intermedi' in t and not await ev(UNLOCK), 'nessun valore intermedio: salvataggio rifiutato')
+    await pg.close()
+    # procedura interrotta a metà
+    pg = await page_for(b, 'ds4', "\n__sim.offL={x:0,y:0};__sim.offR={x:0,y:0};")
+    await connect(pg, 'ds4'); ev = pg.evaluate
+    await pg.click('[data-p=calib]'); await pg.wait_for_timeout(300)
+    await pg.click('#calRange'); await wait_js(pg, "!!document.getElementById('rgEnd')", 10)
+    await pg.click('#calCancel'); await wait_js(pg, "!Calib.busy", 5)
+    check('rimasta a metà' in await text(pg, '#calOpen'), 'range interrotto: avviso visibile')
+    check(await ev("['calSave','calCenter','calRange','calRepair','tgtGuided'].every(i=>document.getElementById(i).disabled) && !document.getElementById('calUndo').disabled"), 'resta attivo solo “Annulla (riavvia controller)”')
+    await ev("void Calib.save()"); await pg.wait_for_timeout(500)
+    check(not await ev(UNLOCK), 'range interrotto: nessun salvataggio nemmeno forzando la chiamata')
+    await pg.reload(); await connect(pg, 'ds4'); await pg.click('[data-p=calib]'); await pg.wait_for_timeout(300)
+    check(await ev("document.getElementById('calSave').disabled"), 'il blocco resta dopo aver ricaricato la pagina')
+    await pg.click('#calUndo'); await pg.wait_for_timeout(500)
+    check(await ev("__sim.log.some(l=>l[0]=='set'&&l[1]==0xa0&&l[2][0]==4)") and await ev("Calib.openStep()") is None, 'riavvio inviato e blocco tolto')
+    # cavo staccato durante una procedura
+    await pg.reload(); await connect(pg, 'ds4'); await pg.click('[data-p=calib]'); await pg.wait_for_timeout(300)
+    await pg.click('#calRange'); await wait_js(pg, "!!document.getElementById('rgEnd')", 10)
+    await ev("App.lost()"); await pg.wait_for_timeout(500)
+    check(await ev("!Calib.busy"), 'cavo staccato: la procedura si chiude da sola')
+    await connect(pg, 'ds4'); await pg.wait_for_timeout(300)
+    check(await ev("document.getElementById('calSave').disabled"), 'cavo staccato a metà: al ricollegamento non si può salvare')
+    return pg
+
+
+async def sc_ds4_repair(b):
+    """Riparazione: da stick bloccati agli estremi a stick proporzionali, poi salvataggio."""
+    pg = await page_for(b, 'ds4', BROKEN)
+    await connect(pg, 'ds4'); ev = pg.evaluate
+    await pg.click('[data-p=calib]'); await pg.wait_for_timeout(300)
+    check(await ev("Math.abs(App.cur.L.x)>0.99"), 'guasto simulato: stick bloccato all’estremo')
+    await pg.click('#calRepair')
+
+    async def move(t):
+        if 'Spingi' in t:
+            x, y = (-1 if 'sinistra' in t else 1), (-1 if 'alto' in t else 1)
+            await ev(f"__sim.script=null;__sim.L={{x:{x*.7},y:{y*.7}}};__sim.R={{x:{x*.7},y:{y*.7}}}")
+        elif 'uota' in t:
+            if not await ev("!!__sim.script"): await ev("__sim.rotate(9000,5)")
+        else:
+            await rest(pg)
+    t = await wait_text(pg, '#calWiz', ['Stick riparati', 'non riuscita', 'Errore'], 110, 0.2, on_tick=move)
+    await rest(pg); await pg.wait_for_timeout(200)
+    check('Stick riparati' in t, 'riparazione completata')
+    check(await ev("Math.hypot(App.cur.L.x,App.cur.L.y)<0.05 && Math.hypot(App.cur.R.x,App.cur.R.y)<0.05"), 'stick centrati')
+    check(await ev("Object.values(__sim.scale.L).concat(Object.values(__sim.scale.R)).every(v=>v>0.8&&v<1.3)"), 'range riscritto con valori sensati')
+    await ev("__sim.log=[]"); await save_checked(pg)
+    check(await ev(UNLOCK) and await ev("__sim.nv") == 1, 'riparazione salvata e memoria di nuovo protetta')
     return pg
 
 
@@ -228,7 +315,7 @@ async def sc_ds5(b):
     await wait_text(pg, '#calWiz', ['regolata', 'Errore'], 120, on_tick=await rotate_when_asked(pg))
     r = await ev("[App.lastCirc.L.rms*100, App.lastCirc.R.rms*100]")
     check(all(7 <= x <= 9 for x in r), f'circolarità automatica 7–9% ({r[0]:.1f}% / {r[1]:.1f}%)')
-    await pg.click('#calSave'); await pg.wait_for_timeout(1500)
+    await save_checked(pg)
     check('verificata' in await ev("App.drv.info.find(r=>r[0]=='Ultima calibrazione')[1]"), 'ultima calibrazione verificata')
     await ev("__sim.ft[4]+=900")
     await pg.click('#calReset'); await pg.wait_for_timeout(2500)
@@ -246,7 +333,7 @@ async def sc_edge(b):
     await rest(pg)
     check('completata' in t, 'centro Edge (doppia conferma) completato')
     await ev("__sim.log=[]")
-    await pg.click('#calSave'); await pg.wait_for_timeout(3500)
+    await save_checked(pg)
     seq = json.loads(await ev("JSON.stringify(__sim.log.filter(l=>l[0]=='set'&&l[1]==0x80).map(l=>l[2].slice(0,4)))"))
     exp = [[21,6,0,11],[21,6,1,11],[3,2,101,50],[12,4,0,0]]
     check(seq[:4] == exp and seq[5:8] == [[21,4,0,8],[21,4,1,8],[3,1,0,0]] and seq[4][:2] == [12,1], 'sequenza di salvataggio nei moduli identica al tool originale')
@@ -365,7 +452,7 @@ async def sc_pad(b):
     await pg.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
     await pg.mouse.down(); await pg.wait_for_timeout(120)
     check(await ev("document.querySelector('#padView [data-k=south]').classList.contains('on')"), 'anteprima: il tasto cliccato si illumina')
-    check('Premuti ora' in await text(pg, '#padRead'), 'anteprima: elenco dei tasti premuti')
+    check('Premuti ora' in await wait_text(pg, '#padRead', ['Premuti ora'], 3, 0.1), 'anteprima: elenco dei tasti premuti')
     await pg.mouse.up(); await pg.wait_for_timeout(120)
     check(not await ev("document.querySelector('#padView [data-k=south]').classList.contains('on')"), 'anteprima: al rilascio si spegne')
     sb = await pg.locator('#padView [data-k=L] .sb').bounding_box()
@@ -414,7 +501,7 @@ async def sc_pad(b):
 
 
 SCENARI = {
-    'ds4': sc_ds4_tests, 'ds4calib': sc_ds4_calib, 'ds4target': sc_ds4_target, 'ds5': sc_ds5, 'edge': sc_edge,
+    'ds4': sc_ds4_tests, 'ds4calib': sc_ds4_calib, 'ds4target': sc_ds4_target, 'ds4guard': sc_ds4_guard, 'ds4repair': sc_ds4_repair, 'ds5': sc_ds5, 'edge': sc_edge,
     'switch': sc_switch, 'xbox': sc_xbox, 'wizard': sc_wizard, 'diag': sc_diag, 'update': sc_update,
     'pad': sc_pad,
 }

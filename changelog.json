@@ -1,5 +1,16 @@
 [
  {
+  "rel": 6,
+  "date": "2026-12-24",
+  "title": "Calibrazione più sicura",
+  "items": [
+   "Prima di salvare TotorTool controlla gli stick: se non sono centrati o non hanno valori intermedi, il salvataggio viene bloccato.",
+   "Se una calibrazione si interrompe a metà non si può salvare: il tool ti fa riavviare il controller.",
+   "DualShock 4: nuova procedura “Riparazione stick bloccati”, per gli stick fermi in un angolo o che saltano da un estremo all’altro.",
+   "DualShock 4: calibrazione dei grilletti sospesa. Su un controller vero gli stick si sono bloccati subito dopo averla usata e salvata."
+  ]
+ },
+ {
   "rel": 5,
   "date": "2026-12-14",
   "title": "Controller virtuale",

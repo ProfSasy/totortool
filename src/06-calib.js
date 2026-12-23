@@ -35,7 +35,56 @@ const Calib = {
   slots() { const d = App.drv; return d && d.caps.stick2 ? ['L', 'R'] : ['L']; },
   atRest(f) { return this.slots().every(s => Math.hypot(f[s].x, f[s].y) < 0.25); },
 
-  setBusy(b) { this.busy = b; $$('#calBody [data-calbtn]').forEach(x => x.disabled = b); const c = $('#calCancel'); if (c) c.style.display = b ? '' : 'none'; },
+  /* ---------- procedure aperte nel controller ----------
+     Tra il comando di inizio e quello di fine il controller sta registrando dati nuovi: se la procedura si
+     interrompe lì, i valori restano incompleti. Si segna l'apertura (anche nel browser, così vale dopo un
+     ricaricamento) e finché non si riavvia il controller non si può né calibrare né salvare. */
+  openKey(d = App.drv) { return 'open.' + (this.devKey(d) || (d && d.model) || ''); },
+  openStep() { return App.drv ? store.get(this.openKey(), null) : null; },
+  async begin(name, fn) { store.set(this.openKey(), name); this.dirty = true; this.updDirty(); await fn(); },
+  async end(fn) { await fn(); store.set(this.openKey(), null); this.updDirty(); },
+
+  /* Avviso se gli stick non risultano mai al centro: succede quando la calibrazione nel controller è rovinata. */
+  async waitRest(slots, ms, tol) {
+    const tm = setTimeout(() => {
+      const e = $('#calWiz'); if (!e || $('#stuckHint')) return;
+      e.append(h('div', { class: 'note w', id: 'stuckHint', style: 'margin-top:12px', html: 'Gli stick non risultano al centro. Se non li stai toccando, la calibrazione salvata è rovinata' + (App.drv && App.drv.model === 'DS4' ? ': premi <b>Interrompi</b> e usa <b>Riparazione stick bloccati</b>.' : ' oppure il modulo è guasto: premi <b>Interrompi</b>.') }));
+    }, 6000);
+    try { return await this.stable(slots, f => this.atRest(f), ms, tol); } finally { clearTimeout(tm); const e = $('#stuckHint'); if (e) e.remove(); }
+  },
+  /* Attesa a tempo, interrompibile; tick riceve i secondi rimasti e il frame. */
+  pause(sec, tick) { let t0 = null; return this.wait(f => { if (t0 == null) t0 = f.t; const left = sec - (f.t - t0) / 1000; if (tick) tick(left, f); if (left <= 0) return true; }); },
+
+  /* ---------- controllo degli stick prima di salvare ----------
+     Restituisce { ok, why }. Passa solo se a riposo sono centrati e, girandoli, danno anche valori intermedi
+     fino al bordo in tutte le direzioni. */
+  async stickCheck(slots) {
+    this.wiz('<div class="big-instr">Controllo prima di salvare: lascia gli stick e non toccarli</div><p class="dim" id="skSt"></p>');
+    let last = null, since = null, t0 = null, rested = false;
+    await this.wait(f => {
+      if (t0 == null) t0 = f.t; last = f;
+      const c = slots.every(s => Math.hypot(f[s].x, f[s].y) < 0.15);
+      if (!c) since = null; else if (since == null) since = f.t;
+      if (since != null && f.t - t0 > 800 && f.t - since > 800) { rested = true; return true; }
+      if (f.t - t0 > 8000) return true;
+    });
+    if (!rested) { const bad = slots.filter(s => Math.hypot(last[s].x, last[s].y) >= 0.15); return { ok: false, why: (bad.length ? bad : slots).map(s => Sticks.name(s)).join(' e ') + ': a riposo non è al centro' }; }
+    const S = {}; slots.forEach(s => S[s] = { x: new Set(), y: new Set(), lo: [0, 0], hi: [0, 0] });
+    const okS = s => { const q = S[s]; return q.x.size >= 30 && q.y.size >= 30 && Math.max(...q.lo) < -0.85 && Math.min(...q.hi) > 0.85; };
+    this.wiz(`<div class="big-instr">Ora ruota ${slots.length > 1 ? 'entrambi gli stick' : 'lo stick'} lungo il bordo, con calma</div><div class="row" id="skSt"></div>`);
+    t0 = null; let tt = 0;
+    const done = await this.wait(f => {
+      if (t0 == null) t0 = f.t;
+      for (const s of slots) { const q = S[s], v = [f[s].x, f[s].y]; ['x', 'y'].forEach((a, i) => { if (Math.abs(v[i]) < 0.9) q[a].add(Math.round(v[i] * 128)); q.lo[i] = Math.min(q.lo[i], v[i]); q.hi[i] = Math.max(q.hi[i], v[i]); }); }
+      if (f.t - tt > 200) { tt = f.t; const e = $('#skSt'); if (e) e.innerHTML = slots.map(s => `<span class="tag">${Sticks.name(s)}: ${okS(s) ? '✓ a posto' : 'continua…'}</span>`).join(''); }
+      if (slots.every(okS)) return 'ok';
+      if (f.t - t0 > 30000) return 'no';
+    });
+    if (done === 'ok') return { ok: true };
+    return { ok: false, why: slots.filter(s => !okS(s)).map(s => Sticks.name(s) + (S[s].x.size < 30 || S[s].y.size < 30 ? ': mancano i valori intermedi' : ': non arriva al bordo in tutte le direzioni')).join('; ') };
+  },
+
+  setBusy(b) { this.busy = b; const op = !b && this.openStep(); $$('#calBody [data-calbtn]').forEach(x => x.disabled = b || (!!op && x.id !== 'calUndo')); const c = $('#calCancel'); if (c) c.style.display = b ? '' : 'none'; },
   wiz(html) { const e = $('#calWiz'); if (e) e.innerHTML = html; Diag.ui('calibrazione: ' + html.slice(0, 400)); },
 
   /* ---------- rendering ---------- */
@@ -77,12 +126,13 @@ const Calib = {
     body.innerHTML = `
     ${this.lastCard(d)}<div class="sp"></div>
     ${d.edge ? '<div class="note w"><b>DualSense Edge</b>: la calibrazione viene salvata dentro i moduli stick. Perché resti dopo il riavvio serve il ponticello (jumper) che sblocca la scrittura sui moduli. Se dopo “Salva in modo permanente” e un riavvio torna la calibrazione di prima, controlla i collegamenti del ponticello.</div><div class="sp"></div>' : ''}
+    <div id="calOpen"></div>
     ${this.precheck()}<div class="sp"></div>
     <div class="grid g2" style="align-items:start">
       <div class="card hl"><div class="hd"><h4>Stato memoria</h4><span id="calDirty"></span></div>
         <dl class="kv"><dt>NVS</dt><dd id="calNv">${esc(d.nv ? d.nv.txt : '—')}</dd></dl><div class="sp"></div>
         <div class="row"><button class="btn okb" data-calbtn id="calSave">Salva in modo permanente</button><button class="btn danger" data-calbtn id="calUndo">Annulla (riavvia controller)</button></div>
-        <p class="dim" style="font-size:12px;margin-bottom:0">“Annulla” riavvia il controller: le modifiche non salvate si perdono e TotorTool si ricollega da solo.</p>
+        <p class="dim" style="font-size:12px;margin-bottom:0">“Annulla” riavvia il controller: le modifiche non salvate si perdono. Se TotorTool non si ricollega da solo, premi “Connetti”.</p>
       </div>
       ${this.liveCard()}
     </div>
@@ -95,7 +145,8 @@ const Calib = {
       ${this.targetCard(d)}
       ${this.resetCard(d)}
       ${d.caps.finetune ? `<div class="card"><h4>Fine-tuning manuale e automatico</h4><p class="muted">DualSense ed Edge: regola i 12 parametri interni con ricerca automatica, centro con precisione sotto il singolo step e bordo uguale in tutte e 4 le direzioni.</p><button class="btn pri" data-calbtn id="calFtOpen">Apri fine-tuning</button></div>` : ''}
-      ${d.caps.trigCalib ? `<div class="card"><h4>Grilletti L2/R2 <span class="tag">beta</span></h4><p class="muted">Ricalibra la corsa dei grilletti del DualShock 4 (riposo, metà, fondo). Utile dopo la sostituzione dei potenziometri dei grilletti. Resta temporanea finché non salvi.</p><button class="btn" data-calbtn id="calTrig">Avvia grilletti</button></div>` : ''}
+      ${d.model === 'DS4' ? `<div class="card" id="cardRepair"><h4>Riparazione stick bloccati</h4><p class="muted">Se gli stick restano fermi in un angolo o saltano da un estremo all’altro, la calibrazione salvata è rovinata. Questa procedura riscrive centro e bordo da zero e poi controlla il risultato. Resta temporanea finché non salvi.</p><button class="btn pri" data-calbtn id="calRepair">Avvia riparazione</button></div>
+      <div class="card" id="cardTrig"><h4>Grilletti L2/R2 <span class="tag">sospesa</span></h4><p class="muted">La calibrazione dei grilletti del DualShock 4 è disattivata: su un controller vero gli stick si sono bloccati subito dopo averla usata e salvata. Tornerà quando avremo capito la causa. Il test dei grilletti funziona normalmente.</p></div>` : ''}
     </div>
     <div class="sp"></div><div id="ftBox"></div>`;
     $('#calSave').onclick = () => this.save();
@@ -103,16 +154,20 @@ const Calib = {
     $('#calCenter').onclick = () => this.runSafe(() => this.sonyCenter());
     $('#calRange').onclick = () => this.runSafe(() => this.sonyRange());
     if ($('#calFtOpen')) $('#calFtOpen').onclick = () => this.runSafe(() => this.ftOpen());
-    if ($('#calTrig')) $('#calTrig').onclick = () => this.runSafe(() => this.ds4Trig());
+    if ($('#calRepair')) $('#calRepair').onclick = () => this.runSafe(() => this.ds4Repair());
     const tgt = () => +$('#calTarget').value;
     if ($('#tgtGuided')) $('#tgtGuided').onclick = () => this.runSafe(() => this.sonyRangeTarget(tgt()));
     if ($('#tgtAuto')) $('#tgtAuto').onclick = () => this.runSafe(() => this.ftTargetAuto(tgt()));
     if ($('#calReset')) $('#calReset').onclick = () => this.runSafe(() => this.sonyReset());
     $('#calCancel').onclick = () => { this.cancelWaits(); };
     this.bindHist();
-    this.updDirty();
+    this.setBusy(this.busy); this.updDirty();
   },
-  updDirty() { const e = $('#calDirty'); if (e) e.innerHTML = this.dirty ? verdictEl('warn', 'modifiche NON salvate') : verdictEl('ok', 'nessuna modifica in sospeso'); const n = $('#calNv'); if (n && App.drv && App.drv.nv) n.textContent = App.drv.nv.txt; },
+  updDirty() {
+    const op = this.openStep(), ob = $('#calOpen');
+    if (ob) ob.innerHTML = op && !this.busy ? `<div class="note d"><b>La procedura “${esc(op)}” è rimasta a metà.</b> I valori nel controller sono incompleti: calibrazione e salvataggio sono bloccati. Premi <b>Annulla (riavvia controller)</b> qui sotto: torna tutto a prima.</div><div class="sp"></div>` : '';
+    const e = $('#calDirty'); if (e) e.innerHTML = this.dirty ? verdictEl('warn', 'modifiche NON salvate') : verdictEl('ok', 'nessuna modifica in sospeso'); const n = $('#calNv'); if (n && App.drv && App.drv.nv) n.textContent = App.drv.nv.txt;
+  },
   /* ---------- registro calibrazioni (il controller non memorizza date: le registra TotorTool) ---------- */
   devKey(d) { return d && (d.mac || d.serial) || null; },
   hist(op, res, extra = {}) { const d = App.drv; const h0 = store.get('hist', []) || []; h0.push(Object.assign({ t: Date.now(), dev: this.devKey(d) || d.name, model: d.model, name: d.name, op, res }, extra)); store.set('hist', h0.slice(-400)); },
@@ -187,22 +242,36 @@ const Calib = {
   async runSafe(fn) {
     if (this.busy) return; this.setBusy(true); this.target = null;
     try { await fn(); }
-    catch (e) { if (e.message === 'annullato') this.wiz('<span class="warn">Procedura interrotta.</span> ' + (this.dirty ? 'Ci sono modifiche temporanee: salvale o premi “Annulla (riavvia)”.' : '')); else { console.error(e); this.wiz('<span class="fail">Errore: ' + esc(e.message) + '</span><p class="dim">Se si ripete, registra un log diagnostico dalla pagina Aiuto e mandalo a chi sviluppa TotorTool.</p>'); toast('Errore: ' + esc(e.message), 'fail', 8000); } }
+    catch (e) { if (e.message === 'annullato') this.wiz('<span class="warn">Procedura interrotta.</span> ' + (this.openStep() ? 'È rimasta a metà: premi “Annulla (riavvia controller)” prima di continuare.' : this.dirty ? 'Ci sono modifiche temporanee: salvale o premi “Annulla (riavvia)”.' : '')); else { console.error(e); this.wiz('<span class="fail">Errore: ' + esc(e.message) + '</span><p class="dim">Se si ripete, registra un log diagnostico dalla pagina Aiuto e mandalo a chi sviluppa TotorTool.</p>'); toast('Errore: ' + esc(e.message), 'fail', 8000); } }
     finally { this.setBusy(false); this.target = null; this.onDraw = null; this.updDirty(); }
   },
   async save() {
-    const d = App.drv; if (!d) return;
+    const d = App.drv; if (!d || this.busy) return;
+    const op = this.openStep();
+    if (op) { toast('La procedura “' + esc(op) + '” è rimasta a metà: riavvia il controller prima di salvare.', 'fail', 8000); return; }
+    const stop = why => { this.wiz(`<div class="note d"><b>Non ho salvato niente.</b> ${why}</div>`); };
+    let saved = false;
     this.setBusy(true);
-    try { if (d.edge) this.wiz('<div class="big-instr">Scrittura nei moduli stick…</div><div class="sp"></div><div class="prog"><i id="edgeP"></i></div>'); await d.savePermanent(v => { const e = $('#edgeP'); if (e) e.style.width = v + '%'; }); this.dirty = false; await this.recordSave('Calibrazione salvata', d.edge ? 'scritta nei moduli stick' : ''); toast('Calibrazione <b>salvata in modo permanente</b>.', 'ok', 6000); if (d.nv && d.nv.locked === false) toast('Attenzione: la memoria risulta ancora sbloccata.', 'warn'); }
-    catch (e) { toast('Salvataggio fallito: ' + esc(e.message), 'fail', 8000); }
-    finally { this.setBusy(false); this.updDirty(); const i = d.info.findIndex(r => r[0] === 'Memoria (NVS)'); if (i >= 0 && d.nv) d.info[i][1] = d.nv.txt; App.renderDevice(); this.render(); }
+    try {
+      const c = await this.stickCheck(this.slots());
+      if (!c.ok) { stop(`Gli stick non sono a posto (${esc(c.why)}). ${this.dirty ? 'Premi <b>Annulla (riavvia controller)</b> per tornare alla calibrazione di prima.' : ''} ${d.model === 'DS4' ? 'Se restano bloccati usa <b>Riparazione stick bloccati</b>.' : 'Se il difetto resta, ripeti la calibrazione o usa il reset.'}`); return; }
+      this.wiz('<div class="big-instr">' + (d.edge ? 'Scrittura nei moduli stick…' : 'Salvataggio…') + '</div>' + (d.edge ? '<div class="sp"></div><div class="prog"><i id="edgeP"></i></div>' : ''));
+      await d.savePermanent(v => { const e = $('#edgeP'); if (e) e.style.width = v + '%'; });
+      saved = true; this.dirty = false; await this.recordSave('Calibrazione salvata', (d.edge ? 'scritta nei moduli stick, ' : '') + 'stick controllati');
+      toast('Calibrazione <b>salvata in modo permanente</b>.', 'ok', 6000); if (d.nv && d.nv.locked === false) toast('Attenzione: la memoria risulta ancora sbloccata.', 'warn');
+    } catch (e) {
+      if (e.message === 'annullato') stop('Controllo interrotto.'); else { console.error(e); toast('Salvataggio fallito: ' + esc(e.message), 'fail', 8000); if (!saved) this.wiz('<span class="fail">Salvataggio fallito: ' + esc(e.message) + '</span>'); }
+    } finally {
+      this.setBusy(false); this.updDirty();
+      if (App.drv === d) { const i = d.info.findIndex(r => r[0] === 'Memoria (NVS)'); if (i >= 0 && d.nv) d.info[i][1] = d.nv.txt; App.renderDevice(); if (saved) this.render(); }
+    }
   },
   async undo() {
     const d = App.drv; if (!d) return;
     if (!confirm('Riavviare il controller? Le modifiche non salvate verranno perse.')) return;
     this.awaitReconnect = { v: d.dev.vendorId, p: d.dev.productId, until: Date.now() + 20000 };
-    this.dirty = false; this.hist('Annullato (riavvio)', '');
-    await d.reboot(); toast('Riavvio del controller… si ricollegherà da solo.', 'info');
+    this.dirty = false; this.hist('Annullato (riavvio)', ''); store.set(this.openKey(d), null);
+    await d.reboot(); toast('Riavvio del controller… se non si ricollega da solo premi “Connetti PlayStation / Nintendo”.', 'info', 8000);
   },
   async autoReconnect(dev) {
     const a = this.awaitReconnect; if (!a || Date.now() > a.until || dev.vendorId !== a.v || dev.productId !== a.p) return;
@@ -214,8 +283,7 @@ const Calib = {
     const d = App.drv, slots = this.slots();
     const before = await this.quickRest(slots, 'Prima misura: non toccare gli stick…');
     this.wiz(`<div class="big-instr">Avvio calibrazione centro…</div>`);
-    await d.centerBegin();
-    this.dirty = true; this.updDirty();
+    await this.begin('centro', () => d.centerBegin());
     const diag = [[225, 'in alto a sinistra', '↖'], [315, 'in alto a destra', '↗'], [135, 'in basso a sinistra', '↙'], [45, 'in basso a destra', '↘']];
     for (let i = 0; i < diag.length; i++) {
       const [deg, name, ar] = diag[i];
@@ -228,7 +296,7 @@ const Calib = {
       await d.centerSample();
     }
     this.wiz('<div class="big-instr">Scrittura calibrazione…</div>');
-    await sleep(300); await d.centerEnd();
+    await sleep(300); await this.end(() => d.centerEnd());
     const after = await this.quickRest(slots, 'Verifica: non toccare gli stick…');
     const rows = slots.map(s => `<tr><td>${Sticks.name(s)}</td><td class="mono">${before[s] ? pct(before[s].off) : '—'}</td><td class="mono">${after[s] ? pct(after[s].off) : '—'}</td><td>${after[s] ? verdictEl(after[s].v) : ''}</td></tr>`).join('');
     const bad = slots.some(s => after[s] && after[s].off > 0.035);
@@ -239,7 +307,7 @@ const Calib = {
   },
   async quickRest(slots, msg) {
     this.wiz(`<div class="big-instr">${msg}</div>`);
-    await this.stable(slots, f => this.atRest(f), 400, 0.03);
+    await this.waitRest(slots, 400, 0.03);
     const S = {}; slots.forEach(s => S[s] = []); let t0 = null;
     await this.wait(f => { if (t0 == null) t0 = f.t; slots.forEach(s => S[s].push([f.t, f[s].x, f[s].y])); if (f.t - t0 > 2000) return true; });
     const out = {}; slots.forEach(s => out[s] = restAnalyze(S[s], Sticks.lsb())); return out;
@@ -262,9 +330,8 @@ const Calib = {
     App.lastCirc = App.lastCirc || {};
     const before = {}; slots.forEach(s => before[s] = App.lastCirc[s] || null);
     this.wiz(`<div class="big-instr">Rilascia gli stick</div>`);
-    await this.stable(slots, f => this.atRest(f), 300, 0.04);
-    await d.rangeBegin();
-    this.dirty = true; this.updDirty();
+    await this.waitRest(slots, 300, 0.04);
+    await this.begin('range', () => d.rangeBegin());
     const N = 72, cov = {}, rot = {}, last = {};
     slots.forEach(s => { cov[s] = new Uint8Array(N); rot[s] = { cw: 0, ccw: 0 }; last[s] = null; });
     const t0 = now();
@@ -299,8 +366,8 @@ const Calib = {
     });
     this.onDraw = null;
     this.wiz('<div class="big-instr">Rilascia gli stick: scrittura…</div>');
-    await this.stable(slots, f => this.atRest(f), 300, 0.05);
-    await d.rangeEnd();
+    await this.waitRest(slots, 300, 0.05);
+    await this.end(() => d.rangeEnd());
     const after = await this.measureCirc(slots, 'Verifica');
     App.lastCirc = App.lastCirc || {};
     const rows = slots.map(s => { const a = after[s], b = before[s]; App.lastCirc[s] = a; const minD = a.dirs ? a.dirs.reduce((x, y) => y.r < x.r ? y : x) : null; return `<tr><td>${Sticks.name(s)}</td><td class="mono">${b && b.rms != null ? pct(b.rms) : '—'}</td><td class="mono">${a.rms != null ? pct(a.rms) : '—'}</td><td class="mono">${minD ? minD.ar + ' ' + pct(minD.r, 0) : '—'}</td></tr>`; }).join('');
@@ -342,8 +409,8 @@ const Calib = {
       if (r.min > target + 0.01) toast(`${Sticks.name(s)}: la forma attuale ha già un errore minimo di ${pct(r.min)}, l’obiettivo potrebbe non essere raggiungibile.`, 'warn', 7000);
     }
     this.wiz('<div class="big-instr">Rilascia gli stick</div>');
-    await this.stable(slots, f => this.atRest(f), 300, 0.04);
-    await d.rangeBegin(); this.dirty = true; this.updDirty();
+    await this.waitRest(slots, 300, 0.04);
+    await this.begin('range', () => d.rangeBegin());
     const N = 72, cov = {}, rot = {}, last = {}, over = {}; const tol = 0.035;
     slots.forEach(s => { cov[s] = new Uint8Array(N); rot[s] = { cw: 0, ccw: 0 }; last[s] = null; over[s] = 0; });
     this._rho = rho; this.ring(slots, rho, cov, N);
@@ -372,8 +439,8 @@ const Calib = {
     });
     this.onDraw = null;
     this.wiz('<div class="big-instr">Rilascia gli stick: scrittura…</div>');
-    await this.stable(slots, f => this.atRest(f), 300, 0.05);
-    await d.rangeEnd();
+    await this.waitRest(slots, 300, 0.05);
+    await this.end(() => d.rangeEnd());
     const after = await this.measureCirc(slots, 'Verifica');
     App.lastCirc = App.lastCirc || {}; slots.forEach(s => App.lastCirc[s] = after[s]);
     const okAll = slots.every(s => after[s].rms != null && Math.abs(after[s].rms - target) <= 0.012);
@@ -422,11 +489,45 @@ const Calib = {
     await this.recordSave('Reset ai valori originali', 'valori del primo collegamento (' + this.fmtDate(o.t, true) + ')');
     this.render(); toast('Calibrazione riportata ai valori originali e salvata.', 'ok', 6000);
   },
-  /* ---- DS4 grilletti (beta) ---- */
+  /* ---- DS4 riparazione: riscrive centro e range anche se il valore letto è bloccato ---- */
+  async ds4Repair() {
+    const d = App.drv, slots = this.slots();
+    const say = (step, txt, sec) => { this.wiz(`<p class="dim" style="text-align:center">Passo ${step} di 3</p><div class="big-instr">${txt}</div><div class="big-instr" id="rpC"></div>`); return this.pause(sec, l => { const e = $('#rpC'); if (e) e.textContent = Math.max(0, Math.ceil(l)); }); };
+    // 1. centro: si va a tempo, perché con la calibrazione rovinata la posizione letta non è affidabile
+    await say(1, 'Lascia gli stick, non toccarli', 3);
+    await this.begin('riparazione', () => d.centerBegin());
+    for (const n of ['in alto a sinistra ↖', 'in alto a destra ↗', 'in basso a sinistra ↙', 'in basso a destra ↘']) {
+      await say(1, `Spingi entrambi gli stick <b>${n}</b>`, 3);
+      await say(1, 'Lasciali andare e non toccare', 3);
+      await d.centerSample();
+    }
+    await d.centerEnd();
+    // 2. range: anche se il valore salta tra gli estremi, i passaggi nei quattro angoli mostrano che lo stick gira
+    await say(2, 'Lascia gli stick', 2);
+    await d.rangeBegin();
+    this.wiz('<p class="dim" style="text-align:center">Passo 2 di 3</p><div class="big-instr">Ruota entrambi gli stick lungo il bordo, lentamente, nei due versi</div><div class="row" id="rpC" style="justify-content:center"></div>');
+    const seen = {}, last = {}; slots.forEach(s => { seen[s] = [0, 0, 0, 0]; last[s] = -1; });
+    let t0 = null, tt = 0;
+    await this.wait(f => {
+      if (t0 == null) t0 = f.t; const el = (f.t - t0) / 1000;
+      for (const s of slots) { const { x, y } = f[s]; if (Math.abs(x) < 0.3 || Math.abs(y) < 0.3) continue; const k = (x > 0 ? 1 : 0) + (y > 0 ? 2 : 0); if (k !== last[s]) { seen[s][k]++; last[s] = k; } }
+      if (f.t - tt > 200) { tt = f.t; const e = $('#rpC'); if (e) e.innerHTML = slots.map(s => `<span class="tag">${Sticks.name(s)}: ${Math.min(...seen[s])} giri su 6</span>`).join('') + `<span class="tag">${Math.floor(el)} s su 20</span>`; }
+      if (el >= 20 && slots.every(s => Math.min(...seen[s]) >= 6)) return true;
+      if (el > 120) throw new Error('rotazione non rilevata su ' + slots.filter(s => Math.min(...seen[s]) < 6).map(s => Sticks.name(s)).join(' e '));
+    });
+    await say(2, 'Lascia gli stick', 3);
+    await this.end(() => d.rangeEnd());
+    // 3. verifica
+    const c = await this.stickCheck(slots);
+    this.hist('Riparazione stick', c.ok ? 'riuscita' : 'non riuscita: ' + c.why);
+    this.wiz(c.ok ? '<h4>Stick riparati (temporaneo)</h4><div class="note g">Sono centrati e arrivano al bordo con tutti i valori intermedi. Premi <b>Salva in modo permanente</b>, altrimenti al riavvio torna il difetto.</div>'
+      : `<h4>Riparazione non riuscita</h4><div class="note d">${esc(c.why)}. Ripeti la procedura: se il risultato non cambia, il problema è nel modulo dello stick e non nella calibrazione.</div>`);
+  },
+  /* ---- DS4 grilletti (beta, sospesa: nessun pulsante la avvia) ---- */
   async ds4Trig() {
     const d = App.drv;
     if (!confirm('Calibrazione grilletti DualShock 4 (sperimentale).\nResta temporanea finché non premi “Salva in modo permanente”: se qualcosa non va, “Annulla (riavvia)” ripristina tutto.\n\nContinuare?')) return;
-    await d.trigBegin(); this.dirty = true; this.updDirty();
+    await this.begin('grilletti', () => d.trigBegin());
     const steps = [['L', 1, 'Rilascia completamente L2', v => v < 40], ['L', 2, 'Tieni L2 premuto a <b>metà</b>', v => v > 70 && v < 190], ['L', 3, 'Premi L2 <b>fino in fondo</b> e tienilo', v => v > 200],
       ['R', 1, 'Rilascia completamente R2', v => v < 40], ['R', 2, 'Tieni R2 premuto a <b>metà</b>', v => v > 70 && v < 190], ['R', 3, 'Premi R2 <b>fino in fondo</b> e tienilo', v => v > 200]];
     for (let i = 0; i < steps.length; i++) {
@@ -440,7 +541,7 @@ const Calib = {
       });
       for (let k = 0; k < 2; k++) await d.trigSample(pos, s === 'L' ? 1 : 2);
     }
-    this.wiz('<div class="big-instr">Scrittura…</div>'); await d.trigEnd();
+    this.wiz('<div class="big-instr">Scrittura…</div>'); await this.end(() => d.trigEnd());
     App.trig.L.reset(); App.trig.R.reset();
     this.wiz(`<h4>Grilletti calibrati (temporaneo)</h4><div class="note">Vai su <b>Grilletti</b> e premi lentamente L2 e R2: devono andare da 0 a 255. Se va bene salva, altrimenti premi “Annulla (riavvia)”.</div><div class="sp"></div><button class="btn" onclick="App.show('triggers')">Apri test grilletti</button>`);
     this.hist('Grilletti L2/R2 (beta)', 'completata');

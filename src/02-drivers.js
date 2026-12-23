@@ -107,7 +107,7 @@ class DS4Driver extends SonyDriver {
   constructor(dev) {
     super(dev); this.model = 'DS4'; this.name = 'DualShock 4' + (dev.productId === 0x05c4 ? ' (1ª gen.)' : dev.productId === 0x09cc ? ' (2ª gen.)' : '');
     this.buttonDefs = SONY_BTNS.map(([id, l, g]) => ({ id, label: l, group: g }));
-    this.caps = { rumble: true, light: true, imu: true, touch: true, audioJack: true, stick2: true, trig: true, sonyCalib: true, trigCalib: true };
+    this.caps = { rumble: true, light: true, imu: true, touch: true, audioJack: true, stick2: true, trig: true, sonyCalib: true };
     this.touchSize = [1920, 942];
   }
   parse(e) {

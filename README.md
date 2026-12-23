@@ -10,7 +10,7 @@ Funziona su Chrome ed Edge per PC (Windows, Linux, macOS). Dopo la prima apertur
 
 | Controller | Test | Calibrazione |
 |---|---|---|
-| DualShock 4 (PS4) | pulsanti, analogici, grilletti, vibrazione, giroscopio, touchpad, barra luminosa, audio, cavo USB | centro, range, grilletti L2/R2 (beta) – permanente |
+| DualShock 4 (PS4) | pulsanti, analogici, grilletti, vibrazione, giroscopio, touchpad, barra luminosa, audio, cavo USB | centro, range, riparazione stick bloccati – permanente |
 | DualSense (PS5) | tutti i precedenti + grilletti adattivi, LED giocatore e microfono | centro, range, fine-tuning automatico – permanente |
 | DualSense Edge | tutti + pulsanti Fn e palette | come il DualSense, salvata nei moduli stick (serve il ponticello sui moduli) |
 | Switch Pro / Joy-Con | pulsanti, analogici, vibrazione HD, giroscopio, LED | calibrazione utente in memoria, ripristinabile |
@@ -18,7 +18,7 @@ Funziona su Chrome ed Edge per PC (Windows, Linux, macOS). Dopo la prima apertur
 
 Test sugli analogici: drift a riposo, circolarità, ritorno al centro (isteresi), punti morti del potenziometro, zona morta consigliata. Alla fine il collaudo guidato produce un report da salvare o stampare.
 
-Sui controller Sony la calibrazione resta **temporanea** finché non premi “Salva in modo permanente”; “Annulla” riavvia il controller e ripristina lo stato precedente.
+Sui controller Sony la calibrazione resta **temporanea** finché non premi “Salva in modo permanente”; “Annulla” riavvia il controller e ripristina lo stato precedente. Prima di salvare TotorTool controlla che gli stick siano centrati e proporzionali; se una procedura si interrompe a metà, il salvataggio resta bloccato finché non riavvii il controller.
 
 Altre funzioni di calibrazione:
 

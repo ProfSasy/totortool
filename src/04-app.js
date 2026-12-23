@@ -112,6 +112,7 @@ const App = {
     if (this.link.cab) this.link.cab.lost++;
     if (Calib.busy) { toast('Controller scollegato durante la calibrazione. Ricollegalo e ricontrolla con i test.', 'fail', 9000); }
     this.detach('Controller scollegato.');
+    Calib.cancelWaits(); // altrimenti una procedura aperta aspetterebbe per sempre
   },
 
   onFrame(f) {
